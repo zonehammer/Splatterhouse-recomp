@@ -53,6 +53,12 @@ namespace sh::options
     bool Effects30();
     void SetEffects30(bool v);
     // Fracture camera field of view in degrees: the game's Graphics.FOV setting (65 = its own).
+    // Splatterhouse: right stick camera turn speed (percent, 100 = the game's own)
+    // and blood colour (0 = red as designed; see kBloodColourNames).
+    int CameraSpeed();
+    void SetCameraSpeed(int v);
+    int BloodColour();
+    void SetBloodColour(int v);
     int CameraFov();
     void SetCameraFov(int v);
     void SetVibration(bool v);
