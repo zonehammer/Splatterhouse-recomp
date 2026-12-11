@@ -1034,6 +1034,75 @@ namespace sh
 #endif
     }
 
+    // The controller last pressed or moved (0-3); 0 until another one is used.
+    static uint32_t ActivePad()
+    {
+        static uint32_t s_active = 0;
+        static uint32_t s_lastPacket[4] = {};
+        static bool s_seen[4] = {};
+#if SH_HAVE_SDL
+        if (SdlReady())
+        {
+            std::lock_guard lock(s_sdlLock);
+            for (uint32_t i = 0; i < 4; i++)
+            {
+                auto& slot = s_sdl[i];
+                if (!slot.pad || slot.mirror)
+                {
+                    s_seen[i] = false;
+                    continue;
+                }
+                uint32_t pk = slot.state.packet;
+                if (s_seen[i] && pk != s_lastPacket[i] && i != s_active)
+                {
+                    s_active = i;
+                    Log("Input: controller %u (%s) is now player 1", i + 1, slot.name.c_str());
+                }
+                s_lastPacket[i] = pk;
+                s_seen[i] = true;
+            }
+            if (!s_sdl[s_active].pad || s_sdl[s_active].mirror)
+                for (uint32_t i = 0; i < 4; i++)
+                    if (s_sdl[i].pad && !s_sdl[i].mirror)
+                    {
+                        s_active = i;
+                        break;
+                    }
+            return s_active;
+        }
+#endif
+#ifdef _WIN32
+        bool activeThere = false;
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            XINPUT_STATE st;
+            if (!XInputRead(i, st))
+            {
+                s_seen[i] = false;
+                continue;
+            }
+            if (i == s_active)
+                activeThere = true;
+            if (s_seen[i] && st.dwPacketNumber != s_lastPacket[i] && i != s_active)
+            {
+                s_active = i;
+                activeThere = true;
+                Log("Input: controller %u is now player 1", i + 1);
+            }
+            s_lastPacket[i] = st.dwPacketNumber;
+            s_seen[i] = true;
+        }
+        if (!activeThere)
+            for (uint32_t i = 0; i < 4; i++)
+                if (s_seen[i])
+                {
+                    s_active = i;
+                    break;
+                }
+#endif
+        return s_active;
+    }
+
     // SH_PADS_ALL=1 (diagnostics): controllers 2-4 read as connected and at rest.
     static bool AllPadsConnected()
     {
@@ -1041,10 +1110,16 @@ namespace sh
         return on;
     }
 
+    // Splatterhouse is one player: every controller plugged in drives player 1
+    // (the one last used), and players 2-4 read as unplugged - with a second
+    // controller showing as player 2 the title screen ignored Start.
+
     bool HostPadConnected(uint32_t user)
     {
         if (user < 4 && AllPadsConnected())
             return true;
+        if (user != 0)
+            return false;
 #if SH_HAVE_SDL
         if (SdlReady())
         {
@@ -1063,7 +1138,12 @@ namespace sh
     bool HostPadGetState(uint32_t user, HostPadState& out)
     {
         out = {};
+        if (user != 0 && !AllPadsConnected())
+            return false;
         bool connected = user < 4 && AllPadsConnected();
+        uint32_t player = user;
+        if (user == 0)
+            user = ActivePad();
 #if SH_HAVE_SDL
         bool viaSdl = SdlReady();
         if (viaSdl)
@@ -1094,8 +1174,9 @@ namespace sh
             out.ry = s.Gamepad.sThumbRY;
         }
 #endif
-        if (user != 0)
+        if (player != 0)
             return connected;
+        user = 0;
 
         uint16_t extra = 0;
         int16_t klx = 0, kly = 0, krx = 0, kry = 0;

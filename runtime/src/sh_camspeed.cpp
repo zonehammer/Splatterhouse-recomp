@@ -9,13 +9,12 @@
 //    no clamp on the rate: the slowness is the small 2.0 modifier (60 deg/s).
 //  - The boss/sphere camera (SphereCam) turns in sub_82E84C98 with "User Yaw
 //    Speed" +816, "Max User Yaw Speed" +820 and "User Pitch Speed" +836.
-// So around each of those calls the speed fields are scaled and then put back
-// (the game's own values stay in the object; nothing is scaled twice).
+// Hooking those didn't work in game (never called), so the stick value they
+// read is scaled instead (below).
 //
-// The gameplay camera turns per update, not per second, and the game updates
-// once per frame: above 30 FPS it turned faster than on the console. The scale
-// includes 30 x the frame step, so 100% is the console's speed at any frame rate
-// (SH_CAMSPEED_PER_FRAME=1 keeps the old per-frame behaviour).
+// 100% = the speed you had before (the camera turns per frame, so it is
+// already faster above 30 FPS; SH_CAMSPEED_FPS_FIX=1 makes 100% the console's
+// speed at any frame rate instead).
 #include "game.h"
 
 #if GAME_SH
@@ -23,6 +22,7 @@
 #include "options.h"
 #include "ppc_context.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -38,18 +38,11 @@ namespace
         return f;
     }
 
-    void StoreF(uint8_t* base, uint32_t a, float f)
-    {
-        uint32_t u;
-        std::memcpy(&u, &f, 4);
-        PPC_STORE_U32(a, u);
-    }
-
     bool PerFrame()
     {
         static bool on = [] {
-            const char* e = std::getenv("SH_CAMSPEED_PER_FRAME");
-            return e && *e == '1';
+            const char* e = std::getenv("SH_CAMSPEED_FPS_FIX");
+            return !(e && *e == '1');
         }();
         return on;
     }
@@ -67,60 +60,30 @@ namespace
         return k;
     }
 
-    bool Sane(float v) { return v >= 0.0f && v < 1000.0f; }
+}
 
-    // Scales the floats at obj + offsets around a call, then restores them.
-    template <size_t N, typename Call>
-    void Scaled(uint8_t* base, uint32_t obj, const uint32_t (&offsets)[N], float k, const char* what, Call call)
+// The camera code reads the right stick through the game's input getter
+// sub_8277EB10(input r3, pad r4, base r5, sub r6, minAbs r7): an int, +-100, 0
+// inside the dead zone; base 2 = the right stick (sub 0 = X, 1 = Y). The cameras
+// turn by value x 0.01 x their speed with no clamp, so scaling the value scales
+// the turn speed. (The speed-field hooks above never ran in game: the cameras'
+// update functions aren't reached that way, so this is the one used.)
+extern "C" void __imp__sub_8277EB10(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_8277EB10)
+{
+    uint32_t group = ctx.r5.u32, axis = ctx.r6.u32;
+    __imp__sub_8277EB10(ctx, base);
+    if (group != 2 || axis > 1)
+        return;
+    int32_t v = int32_t(ctx.r3.u32);
+    float k = Factor(base, true);
+    static int s_logged = 0;
+    if (v != 0 && s_logged < 4)
     {
-        float own[N];
-        bool ok = obj >= 0x10000 && obj < 0xF0000000u && k != 1.0f;
-        for (size_t i = 0; ok && i < N; i++)
-        {
-            own[i] = LoadF(base, obj + offsets[i]);
-            ok = Sane(own[i]);
-        }
-        static int s_logged = 0;
-        if (s_logged < 6)
-        {
-            s_logged++;
-            sh::Log("Camera speed: %s %08X, own %.3f, x%.2f%s", what, obj, LoadF(base, obj + offsets[0]), k,
-                    ok ? "" : " (not touched)");
-        }
-        if (!ok)
-        {
-            call();
-            return;
-        }
-        for (size_t i = 0; i < N; i++)
-            StoreF(base, obj + offsets[i], own[i] * k);
-        call();
-        for (size_t i = 0; i < N; i++)
-            StoreF(base, obj + offsets[i], own[i]);
+        s_logged++;
+        sh::Log("Camera speed: right stick %c = %d, x%.2f", axis ? 'Y' : 'X', v, k);
     }
-}
-
-// Gameplay camera yaw.
-extern "C" void __imp__sub_82E80C50(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_82E80C50)
-{
-    static const uint32_t kOff[] = { 884 };
-    Scaled(base, ctx.r3.u32, kOff, Factor(base, true), "yaw", [&] { __imp__sub_82E80C50(ctx, base); });
-}
-
-// Gameplay camera pitch (uses a fixed 1/30 per update too).
-extern "C" void __imp__sub_82E81E48(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_82E81E48)
-{
-    static const uint32_t kOff[] = { 884 };
-    Scaled(base, ctx.r3.u32, kOff, Factor(base, true), "pitch", [&] { __imp__sub_82E81E48(ctx, base); });
-}
-
-// Sphere (boss) camera: its speeds are per second already.
-extern "C" void __imp__sub_82E84C98(PPCContext& ctx, uint8_t* base);
-PPC_FUNC(sub_82E84C98)
-{
-    static const uint32_t kOff[] = { 816, 820, 836 };
-    Scaled(base, ctx.r3.u32, kOff, Factor(base, false), "sphere", [&] { __imp__sub_82E84C98(ctx, base); });
+    if (v != 0 && k != 1.0f)
+        ctx.r3.s64 = int32_t(std::lround(v * k));
 }
 #endif
