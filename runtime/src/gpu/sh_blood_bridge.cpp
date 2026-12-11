@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -109,39 +110,30 @@ namespace
         return got;
     }
 
-    // The game's packed files: a 16-byte header (magic 0FF512ED, version 1, a
-    // checksum, flags: 0x02 stored, 0x40 compressed; the LZX window is
-    // 0x8000 << ((flags >> 4) & 3)), then the data. Compressed data is tried as
-    // LZX chunks with 16-bit sizes (as in XEX files) when the sizes add up to the
-    // end of the file exactly, else as one plain LZX stream.
-    bool Unpack(const std::vector<uint8_t>& file, std::vector<uint8_t>& out, std::string& why)
+    // The game's packed files start with magic 0FF512ED; the layout after it is
+    // not known for sure (a 16-byte header guess didn't decode). Diagnostic: try
+    // every plausible start offset, byte order, window and chunking, and keep
+    // whatever decodes; the GPU side then checks real shaders against each one,
+    // so a wrong guess can't recolour anything (it just never matches).
+    struct Variant
     {
-        if (file.size() < 16 || Be32(file.data()) != 0x0FF512EDu)
-        {
-            out = file;   // not packed
-            return true;
-        }
-        uint32_t flags = Be32(file.data() + 12);
-        const uint8_t* data = file.data() + 16;
-        size_t len = file.size() - 16;
-        if (!(flags & 0x40))
-        {
-            out.assign(data, data + len);
-            return true;
-        }
-        uint32_t bits = 15 + ((flags >> 4) & 3);
-        size_t cap = std::min<size_t>(len * 24 + 0x10000, 16u << 20);
-        // Chunked?
-        std::vector<uint8_t> stream;
+        std::string tag;
+        std::vector<uint8_t> data;
+    };
+
+    bool Dechunk(const uint8_t* data, size_t len, std::vector<uint8_t>& stream)
+    {
         size_t p = 0;
-        bool chunked = true;
+        stream.clear();
         while (p < len)
         {
-            if (p + 2 > len) { chunked = false; break; }
+            if (p + 2 > len)
+                return false;
             uint32_t csize;
             if (data[p] == 0xFF)
             {
-                if (p + 5 > len) { chunked = false; break; }
+                if (p + 5 > len)
+                    return false;
                 csize = Be16(data + p + 3);
                 p += 5;
             }
@@ -152,31 +144,59 @@ namespace
             }
             if (csize == 0)
                 break;
-            if (p + csize > len) { chunked = false; break; }
+            if (p + csize > len)
+                return false;
             stream.insert(stream.end(), data + p, data + p + csize);
             p += csize;
         }
-        int err = 0;
-        size_t got = 0;
-        if (chunked && !stream.empty())
-            got = Lzx(stream.data(), stream.size(), cap, bits, out, err);
-        if (got == 0)
-        {
-            chunked = false;
-            got = Lzx(data, len, cap, bits, out, err);
-        }
-        char b[160];
-        std::snprintf(b, sizeof(b), "%s LZX, window %u, flags %08X, mspack %d, starts %02X%02X%02X%02X%02X%02X%02X%02X",
-                      chunked ? "chunked" : "plain", 1u << bits, flags, err, got > 0 ? out[0] : 0, got > 1 ? out[1] : 0,
-                      got > 2 ? out[2] : 0, got > 3 ? out[3] : 0, got > 4 ? out[4] : 0, got > 5 ? out[5] : 0,
-                      got > 6 ? out[6] : 0, got > 7 ? out[7] : 0);
-        why = b;
-        return got > 0;
+        return !stream.empty();
+    }
+
+    void UnpackAll(const std::string& name, const std::vector<uint8_t>& file, std::vector<Variant>& keep)
+    {
+        keep.push_back({ "raw", file });
+        if (file.size() < 48 || Be32(file.data()) != 0x0FF512EDu)
+            return;
+        int tried = 0, kept = 0;
+        for (size_t off = 8; off <= 40; off += 2)
+            for (int swap = 0; swap < 2; swap++)
+            {
+                std::vector<uint8_t> in(file.begin() + off, file.end());
+                if (swap)
+                    for (size_t i = 0; i + 1 < in.size(); i += 2)
+                        std::swap(in[i], in[i + 1]);
+                for (int chunked = 0; chunked < 2; chunked++)
+                {
+                    std::vector<uint8_t> stream;
+                    if (chunked && !Dechunk(in.data(), in.size(), stream))
+                        continue;
+                    const std::vector<uint8_t>& src = chunked ? stream : in;
+                    for (uint32_t bits = 15; bits <= 17; bits++)
+                    {
+                        tried++;
+                        std::vector<uint8_t> out;
+                        int err = 0;
+                        size_t cap = std::min<size_t>(src.size() * 24 + 0x10000, 4u << 20);
+                        size_t got = Lzx(src.data(), src.size(), cap, bits, out, err);
+                        if (got < 4096 || (err != MSPACK_ERR_OK && got < src.size()))
+                            continue;
+                        char tag[96];
+                        std::snprintf(tag, sizeof(tag), "off %zu%s%s window %u err %d -> %zu", off,
+                                      swap ? " swapped" : "", chunked ? " chunked" : "", 1u << bits, err, got);
+                        sh::Log("Blood diag: %s: kept %s, starts %02X%02X%02X%02X%02X%02X%02X%02X", name.c_str(), tag,
+                                out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]);
+                        if (++kept <= 24)
+                            keep.push_back({ name + " " + tag, std::move(out) });
+                    }
+                }
+            }
+        sh::Log("Blood diag: %s: %d decodes tried, %d kept", name.c_str(), tried, kept);
     }
 
     // ---- Blood shaders ----
     std::mutex s_lock;
     std::vector<std::vector<uint8_t>> s_files;           // unpacked Blood*Material_ps caches
+    std::vector<std::string> s_tags;                     // which file / decode each is
     std::vector<std::string> s_seen;                     // their paths
     std::unordered_map<uint64_t, bool> s_isBlood;        // ucode hash -> blood?
     int s_bloodFound = 0;
@@ -205,15 +225,22 @@ namespace
             be[i * 4 + 3] = uint8_t(v);
         }
         bool blood = false;
-        for (auto& f : s_files)
-            if (Contains(f, be.data(), be.size()))
+        size_t which = 0;
+        for (size_t i = 0; i < s_files.size(); i++)
+            if (Contains(s_files[i], be.data(), be.size()))
             {
                 blood = true;
+                which = i;
                 break;
             }
         s_isBlood[hash] = blood;
         if (blood && s_bloodFound++ < 24)
-            sh::Log("Blood colour: pixel shader %016llX (%zu words) is a blood shader", (unsigned long long)hash, dwords);
+            sh::Log("Blood colour: pixel shader %016llX (%zu words) is a blood shader, found in %s",
+                    (unsigned long long)hash, dwords, s_tags[which].c_str());
+        size_t n = s_isBlood.size();
+        if (n == 50 || n == 200 || n == 500 || n == 1000 || n == 2000)
+            sh::Log("Blood diag: %zu pixel shaders checked, %d blood, against %zu decodes", n, s_bloodFound,
+                    s_files.size());
         return blood;
     }
 
@@ -251,18 +278,20 @@ namespace sh::renderer
                 file.insert(file.end(), buf, buf + n);
             std::fclose(f);
         }
-        std::vector<uint8_t> out;
-        std::string why;
-        bool ok = Unpack(file, out, why);
         std::string name = hostPath.substr(hostPath.find_last_of("/\\") + 1);
-        sh::Log("Blood colour: %s, %zu bytes -> %zu unpacked%s - %s", name.c_str(), file.size(), out.size(),
-                ok ? "" : " (failed)", why.c_str());
-        if (out.empty())
-            return;
-        std::lock_guard lock(s_lock);
-        s_files.push_back(std::move(out));
-        s_isBlood.clear();   // look at every shader again
-        xe::gpu::sh_pixel_recolour.store(&Recolour);
+        // Off the loading thread: a few hundred trial decodes.
+        std::thread([name, file = std::move(file)] {
+            std::vector<Variant> keep;
+            UnpackAll(name, file, keep);
+            std::lock_guard lock(s_lock);
+            for (auto& v : keep)
+            {
+                s_files.push_back(std::move(v.data));
+                s_tags.push_back(v.tag == "raw" ? name + " raw" : v.tag);
+            }
+            s_isBlood.clear();   // look at every shader again
+            xe::gpu::sh_pixel_recolour.store(&Recolour);
+        }).detach();
     }
 }
 #endif

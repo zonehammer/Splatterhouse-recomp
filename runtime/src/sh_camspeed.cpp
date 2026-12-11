@@ -22,7 +22,11 @@
 #include "options.h"
 #include "ppc_context.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <iterator>
+#include <mutex>
 #include <cstdlib>
 #include <cstring>
 
@@ -68,22 +72,76 @@ namespace
 // turn by value x 0.01 x their speed with no clamp, so scaling the value scales
 // the turn speed. (The speed-field hooks above never ran in game: the cameras'
 // update functions aren't reached that way, so this is the one used.)
+namespace
+{
+    // Diagnostic: which game code reads the right stick, and how often it moves.
+    // Each reader is the return address of its call (ctx.lr). Logged every 3 s
+    // for readers that saw the stick moved since the last report.
+    struct Reader
+    {
+        uint32_t lr = 0, axis = 0;
+        uint32_t reads = 0, moving = 0, reported = 0;
+        int32_t maxAbs = 0;
+    };
+    std::mutex s_readersLock;
+    Reader s_readers[48];
+    int s_readerCount = 0;
+    std::chrono::steady_clock::time_point s_lastReport;
+
+    void NoteReader(uint32_t lr, uint32_t axis, int32_t v)
+    {
+        std::lock_guard lock(s_readersLock);
+        Reader* r = nullptr;
+        for (int i = 0; i < s_readerCount; i++)
+            if (s_readers[i].lr == lr && s_readers[i].axis == axis)
+                r = &s_readers[i];
+        if (!r)
+        {
+            if (s_readerCount >= int(std::size(s_readers)))
+                return;
+            r = &s_readers[s_readerCount++];
+            r->lr = lr;
+            r->axis = axis;
+            sh::Log("Camera diag: new right stick reader %08X axis %c", lr, axis ? 'Y' : 'X');
+        }
+        r->reads++;
+        if (v != 0)
+        {
+            r->moving++;
+            r->maxAbs = std::max(r->maxAbs, v < 0 ? -v : v);
+        }
+        auto now = std::chrono::steady_clock::now();
+        if (now - s_lastReport < std::chrono::seconds(3))
+            return;
+        s_lastReport = now;
+        for (int i = 0; i < s_readerCount; i++)
+        {
+            Reader& x = s_readers[i];
+            if (x.moving == x.reported)
+                continue;
+            sh::Log("Camera diag: reader %08X axis %c: %u reads, %u moving (+%u), max %d", x.lr, x.axis ? 'Y' : 'X',
+                    x.reads, x.moving, x.moving - x.reported, x.maxAbs);
+            x.reported = x.moving;
+        }
+    }
+}
+
+// The camera code reads the right stick through the game's input getter
+// sub_8277EB10(input r3, pad r4, base r5, sub r6, minAbs r7): an int, +-100, 0
+// inside the dead zone; base 2 = the right stick (sub 0 = X, 1 = Y).
+// Horizontal (X) only is scaled; vertical stays at the game's speed.
 extern "C" void __imp__sub_8277EB10(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_8277EB10)
 {
-    uint32_t group = ctx.r5.u32, axis = ctx.r6.u32;
+    uint32_t group = ctx.r5.u32, axis = ctx.r6.u32, lr = uint32_t(ctx.lr);
     __imp__sub_8277EB10(ctx, base);
-    // Horizontal (yaw, right stick X) only: vertical stays at the game's speed.
-    if (group != 2 || axis != 0)
+    if (group != 2 || axis > 1)
         return;
     int32_t v = int32_t(ctx.r3.u32);
+    NoteReader(lr, axis, v);
+    if (axis != 0)
+        return;
     float k = Factor(base, true);
-    static int s_logged = 0;
-    if (v != 0 && s_logged < 4)
-    {
-        s_logged++;
-        sh::Log("Camera speed: right stick X = %d, x%.2f", v, k);
-    }
     if (v != 0 && k != 1.0f)
         ctx.r3.s64 = int32_t(std::lround(v * k));
 }
