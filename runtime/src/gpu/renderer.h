@@ -74,6 +74,9 @@ namespace sh::renderer
     void SaveScreenshot();
     // Makes sure the overlay exists to draw something new (photo mode, a message); any thread.
     void RefreshOverlay();
+    // Splatterhouse: the game opened one of its blood shader caches (blood colour,
+    // gpu/sh_blood_bridge.cpp); any thread.
+    void NoteBloodShaderFile(const std::string& hostPath);
 }
 
 // Provided by the kernel for the renderer's threads.

@@ -47,13 +47,14 @@ add_custom_command(
     COMMENT "Generating import stubs")
 
 # The renderer bridge is compiled with Xenia's settings (C++17, its include paths).
-list(FILTER SH_RUNTIME_SOURCES EXCLUDE REGEX "/src/(gpu/xenia_bridge|apu/xenia_apu_bridge)\\.cpp$")
+list(FILTER SH_RUNTIME_SOURCES EXCLUDE REGEX "/src/(gpu/xenia_bridge|gpu/sh_blood_bridge|apu/xenia_apu_bridge)\\.cpp$")
 if(SH_RENDERER)
     add_library(ShRenderer STATIC ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/xenia_bridge.cpp
+                            ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/sh_blood_bridge.cpp
                             ${CMAKE_CURRENT_SOURCE_DIR}/src/apu/xenia_apu_bridge.cpp)
     xe_target(ShRenderer)
     target_include_directories(ShRenderer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XE_TP}/stb ${SH_VERSION_INCLUDE})
-    target_link_libraries(ShRenderer PUBLIC xe_gpu xe_apu)
+    target_link_libraries(ShRenderer PUBLIC xe_gpu xe_apu xe_mspack)
     if(WIN32)
         target_link_libraries(ShRenderer PUBLIC xe_gpu_d3d12 dxguid)
         target_compile_definitions(ShRenderer PRIVATE SH_HAVE_D3D12=1)

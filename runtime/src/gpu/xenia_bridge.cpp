@@ -1189,6 +1189,21 @@ namespace
                 if (pick != fov)
                     sh::options::SetCameraFov(pick);
             }
+            {
+                int speed = sh::options::CameraSpeed(), pick = speed;
+                Row("Camera speed", "How fast the right stick turns the camera, in percent of the game's own (100%).");
+                ImGui::SliderInt("##camspeed", &pick, 50, 600, "%d%%");
+                if (pick != speed)
+                    sh::options::SetCameraSpeed(pick);
+            }
+            {
+                static const char* kBlood[] = { "Red (the game's)", "Green", "Blue", "Purple", "Black", "Yellow", "White", "Rainbow" };
+                int blood = sh::options::BloodColour(), pick = blood;
+                Row("Blood colour", "Just for fun: recolours the blood.");
+                ImGui::Combo("##blood", &pick, kBlood, IM_ARRAYSIZE(kBlood));
+                if (pick != blood)
+                    sh::options::SetBloodColour(pick);
+            }
 #endif
 #if GAME_DS || GAME_FR
             {
