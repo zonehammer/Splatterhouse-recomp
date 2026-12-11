@@ -17,6 +17,11 @@
 
 namespace sh
 {
+    // The video mode's width the game is told (720 high): 1280 (16:9), or for
+    // Splatterhouse with the widescreen option on a wider display, that display's
+    // shape - the game sizes its back buffer and camera aspect from it.
+    uint32_t GuestVideoWidth();
+
     // SH_TRACE_XAM=1 logs the system-software imports (Xam*, XNotify*, XMsg*, XInput*,
     // Xex*, XUser*, XContent*) with their arguments and results; SH_TRACE_XAM=all logs
     // every import. A call identical to the last one of that import (same caller,

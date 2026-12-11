@@ -12,6 +12,9 @@
 #include "gpu/renderer.h"
 #include "game.h"
 #include "options.h"
+#if GAME_SH
+namespace sh { uint32_t GuestVideoWidth(); }   // kernel/misc.cpp
+#endif
 #include "os.h"
 #include "input.h"
 #include "achievements.h"
@@ -1147,6 +1150,15 @@ namespace
                 }
             }
 #endif
+#if GAME_SH
+            {
+                bool wide = sh::options::Widescreen();
+                if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view. The game is told the screen's shape when it starts."))
+                    sh::options::SetWidescreen(wide);
+                if (wide != (sh::GuestVideoWidth() > 1280))
+                    Note("Restart the game to change this.");
+            }
+#endif
 #if GAME_WET
             bool wide = sh::options::Widescreen();
             if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view. Sharpest after a restart."))
@@ -1903,7 +1915,7 @@ namespace sh::renderer
         // (WET and Fracture - its button icons are textures in memory too, see
         // prompts.cpp. Not Conan: nothing to redraw there, and the check costs a
         // few percent of the GPU thread's time on every draw.)
-        if (GAME_WET || GAME_FR)
+        if (GAME_WET || GAME_FR || GAME_SH)
         xe::gpu::sh_texture_seen = [](uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h,
                                        bool tiled, uint32_t endian, uint32_t pitch, uint32_t mipPhys,
                                        uint8_t* mipData, uint32_t mipSize, uint32_t baseSize) {
@@ -2358,7 +2370,8 @@ namespace sh::renderer
         xe::gpu::sh_display_aspect_x.store(w, std::memory_order_relaxed);
         xe::gpu::sh_display_aspect_y.store(h, std::memory_order_relaxed);
         // The HUD (drawn after the final composite) stays 16:9 in the middle.
-        xe::gpu::sh_hud_squeeze.store(sh::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
+        // (Splatterhouse lays its Scaleform HUD out for the wider video mode itself.)
+        xe::gpu::sh_hud_squeeze.store(!GAME_SH && sh::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
                                        std::memory_order_relaxed);
         xe::gpu::sh_hide_borders.store(sh::options::HideBorders(), std::memory_order_relaxed);
         return float(w) / float(h);

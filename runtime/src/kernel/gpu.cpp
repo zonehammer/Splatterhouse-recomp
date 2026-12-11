@@ -617,7 +617,7 @@ namespace
 
         // Display-controller registers the title reads (values as reported by Xenia).
         SetReg(0x1951, 1);            // D1MODE_VBLANK_STATUS: vblank interrupt pending/enabled
-        SetReg(0x1961, 0x050002D0);   // D1MODE_VIEWPORT_SIZE: 1280x720
+        SetReg(0x1961, (GuestVideoWidth() << 16) | 720);   // D1MODE_VIEWPORT_SIZE: 1280x720 (or wider)
         SetReg(0x0F00, 0x08100748);   // RB_EDRAM_TIMING
         SetReg(0x0F01, 0x0000200E);   // RB_BC_CONTROL
 
@@ -820,13 +820,13 @@ constexpr uint32_t kPm4XeSwap = 0x64;
 namespace sh::fnc { void FrameTick(); }
 #endif
 
-#if GAME_FR
+#if GAME_FR || GAME_SH
 namespace sh::prompts { void OnFrame(); }
 #endif
 
 static void NotePerformance()
 {
-#if GAME_FR
+#if GAME_FR || GAME_SH
     sh::prompts::OnFrame();   // button icons follow the input device
 #endif
 #if GAME_FNC
