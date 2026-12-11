@@ -479,7 +479,7 @@ namespace sh::prompts
 // textures of the Scaleform movies (data\swf\globalui\xbox360\*.dds, XCTD
 // compressed on the disc, so they're recognised in memory rather than in the
 // files). Until its table below is filled, every small texture a draw reads is
-// saved once to texscan\ (SH_PROMPT_SCAN=0 turns that off) to find them.
+// saved once to texscan\ (set SH_PROMPT_SCAN=1 to turn that on) to find them.
 #if GAME_FR || GAME_SH
 #include "gpu/renderer.h"
 namespace
@@ -617,7 +617,7 @@ namespace
     {
         static const bool on = [] {
             const char* e = std::getenv("SH_PROMPT_SCAN");
-            return !(e && e[0] == '0');
+            return e && e[0] == '1';
         }();
         constexpr uint32_t kDxt1 = 18, kDxt3 = 19, kDxt5 = 20, k8888 = 6;
         if (!on || w > 128 || h > 128 || w < 8 || h < 8)
