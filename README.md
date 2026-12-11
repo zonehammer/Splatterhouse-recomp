@@ -34,7 +34,7 @@ nothing derived from the game is ever committed.
   picked automatically from your controller or set in the launcher.
 - Saves in `game\hdd`, with backups, and an in-game settings overlay on **F1**.
 
-Problems: press **Report a bug** in the launcher, or attach the newest
+Problems: press **Report a bug...** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
 
 ### Default keyboard controls
