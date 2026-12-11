@@ -163,6 +163,45 @@ int main(int argc, char** argv)
     }
 
     {
+        // Every run's logs are kept: before this run overwrites them, the last run's
+        // files are copied into logs\run-NNNN_<date>_<time>\ next to them (the newest
+        // 50 runs are kept). The launcher's bug report still takes the current ones.
+        std::error_code ec;
+        fs::path log(logPath);
+        fs::path dir = log.parent_path();
+        if (fs::exists(log, ec))
+        {
+            fs::path logs = dir / "logs";
+            fs::create_directories(logs, ec);
+            int next = 1;
+            std::vector<fs::path> runs;
+            for (auto& e : fs::directory_iterator(logs, ec))
+            {
+                std::string n = e.path().filename().string();
+                if (e.is_directory(ec) && n.rfind("run-", 0) == 0)
+                {
+                    runs.push_back(e.path());
+                    next = std::max(next, std::atoi(n.c_str() + 4) + 1);
+                }
+            }
+            std::time_t now = std::time(nullptr);
+            char stamp[32] = "";
+            if (std::tm* tm = std::localtime(&now))
+                std::strftime(stamp, sizeof(stamp), "%Y%m%d_%H%M%S", tm);
+            char name[64];
+            std::snprintf(name, sizeof(name), "run-%04d_%s", next, stamp);
+            fs::path run = logs / name;
+            fs::create_directories(run, ec);
+            for (const char* f : { "xenia_gpu.log", "profile.txt", "splatterhouse.ini", "camscan.txt" })
+                if (fs::exists(dir / f, ec))
+                    fs::copy_file(dir / f, run / f, fs::copy_options::overwrite_existing, ec);
+            fs::copy_file(log, run / log.filename(), fs::copy_options::overwrite_existing, ec);
+            std::sort(runs.begin(), runs.end());
+            for (size_t i = 0; i + 49 < runs.size(); i++)
+                fs::remove_all(runs[i], ec);
+        }
+    }
+    {
         // The last run's log is kept as <name>_prev.log (a crash isn't lost when
         // the game is started again straight away).
         std::error_code ec;
