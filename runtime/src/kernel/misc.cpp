@@ -7,6 +7,8 @@
 #include "gpu/renderer.h"
 #include "os.h"
 #include "memory.h"
+#include "log.h"
+#include "options.h"
 
 #include <algorithm>
 #include <TinySHA1.hpp>
@@ -25,6 +27,30 @@ using namespace sh;
 // Video. Mode: 1280x720p60 widescreen.
 // The GPU-facing entry points (ring buffer, interrupts, swap) live in gpu.cpp.
 // ---------------------------------------------------------------------------
+namespace sh
+{
+    uint32_t GuestVideoWidth()
+    {
+        static const uint32_t width = [] {
+            uint32_t w = 1280;
+#if GAME_SH
+            // SH_GUEST_WIDTH=<pixels>: a test width whatever the option.
+            if (const char* e = std::getenv("SH_GUEST_WIDTH"))
+                w = uint32_t(std::clamp(std::atoi(e), 1280, 2880));
+            else if (options::Widescreen())
+            {
+                int x, y, dw, dh;
+                if (os::GameDisplayRect(x, y, dw, dh) && dh > 0 && double(dw) / dh > 16.0 / 9.0 + 0.01)
+                    w = uint32_t(std::min(720.0 * dw / dh, 2880.0)) & ~15u;
+            }
+            Log("Video mode: %ux720%s", w, w > 1280 ? " (wider than 16:9: the widescreen option)" : "");
+#endif
+            return w;
+        }();
+        return width;
+    }
+}
+
 // VdQueryVideoMode(X_VIDEO_MODE*)
 GUEST_IMPORT(VdQueryVideoMode)
 {
@@ -33,7 +59,7 @@ GUEST_IMPORT(VdQueryVideoMode)
     uint32_t refreshBits;
     std::memcpy(&refreshBits, &refresh, 4);
     Zero(m, 0x30);
-    St32(m + 0x00, 1280);       // display_width
+    St32(m + 0x00, GuestVideoWidth());   // display_width
     St32(m + 0x04, 720);        // display_height
     St32(m + 0x08, 0);          // is_interlaced
     St32(m + 0x0C, 1);          // is_widescreen
@@ -61,7 +87,7 @@ GUEST_IMPORT(VdGetCurrentDisplayInformation)
 {
     uint32_t p = Arg(ctx, 0);
     Zero(p, 0x58);
-    St16(p + 0, 1280);
+    St16(p + 0, uint16_t(GuestVideoWidth()));
     St16(p + 2, 720);
     TraceCall("VdGetCurrentDisplayInformation", ctx, "partially filled");
 }

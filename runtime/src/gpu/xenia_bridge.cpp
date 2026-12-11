@@ -2358,7 +2358,8 @@ namespace sh::renderer
         xe::gpu::sh_display_aspect_x.store(w, std::memory_order_relaxed);
         xe::gpu::sh_display_aspect_y.store(h, std::memory_order_relaxed);
         // The HUD (drawn after the final composite) stays 16:9 in the middle.
-        xe::gpu::sh_hud_squeeze.store(sh::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
+        // (Splatterhouse lays its Scaleform HUD out for the wider video mode itself.)
+        xe::gpu::sh_hud_squeeze.store(!GAME_SH && sh::options::WidescreenHud() ? (16.0f / 9.0f) * float(h) / float(w) : 1.0f,
                                        std::memory_order_relaxed);
         xe::gpu::sh_hide_borders.store(sh::options::HideBorders(), std::memory_order_relaxed);
         return float(w) / float(h);

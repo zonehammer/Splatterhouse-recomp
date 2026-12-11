@@ -13,7 +13,7 @@ GUEST_IMPORT(XGetVideoMode)
 {
     uint32_t m = Arg(ctx, 0);
     Zero(m, 0x30);
-    St32(m + 0x00, 1280);
+    St32(m + 0x00, GuestVideoWidth());
     St32(m + 0x04, 720);
     St32(m + 0x08, 0);          // interlaced
     St32(m + 0x0C, 1);          // widescreen
