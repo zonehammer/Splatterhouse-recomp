@@ -999,7 +999,7 @@ namespace sh::prompt_art
         return true;
     }
 
-    inline bool Relabel(Rgba* px, int w, int h, const Label& label)
+    inline bool Relabel(Rgba* px, int w, int h, const Label& label, float weight = 1.3f, float inkScale = 1.0f)
     {
         auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };
         std::vector<int> ls;
@@ -1100,7 +1100,10 @@ namespace sh::prompt_art
         std::vector<Box> boxes;
         float width = 1.5f;
         LabelStrokes(label, cx, cy, bw, bh, segs, boxes, width);
-        width *= 1.3f;
+        width *= weight;
+        ink.r = uint8_t(ink.r * inkScale);
+        ink.g = uint8_t(ink.g * inkScale);
+        ink.b = uint8_t(ink.b * inkScale);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
