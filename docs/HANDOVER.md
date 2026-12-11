@@ -34,28 +34,31 @@ Key facts from splatterhouse-PC:
 
 - Engine: Gamebryo 2.5, Havok 5.5, Scaleform GFx 2.2, Wwise (XMA), Bink, NavPower.
   (0c0de's notes call it Unreal Engine 3; that is a template guess, the strings say Gamebryo.)
-- Only `__savegprlr_14`/`__restgprlr_14` are out of line (0x829B55C0 / 0x829B5610).
-  FPR/VMX saves are inlined: do **not** give fpr/vmx helper addresses.
+- Register helpers: all eight are out of line and called (gpr 17,951 calls, fpr 1,866,
+  vmx 54): gprlr 0x829B55C0/0x829B5610, fpr 0x829B6370/0x829B63BC, vmx 0x829B6D40/0x829B6FD8,
+  vmx_64 0x829B6DD4/0x829B706C. splatterhouse-PC says fpr/vmx are inlined: its one-instruction
+  patterns hit inlined copies first. setjmp 0x829BAC80, longjmp 0x829BAF50.
 - XenonAnalyse finds **none** of the 372 jump tables (reordered addi/rlwinm, nops between).
-  Use `tools/sh_find_jumptables.py --overrides config/Splatterhouse_switch_overrides.toml`.
-  Bink's code sits above the main `.text` (0x82F659xx..0x82F75xxx): its tables are needed for
-  the logo movie.
+  `config/Splatterhouse_switch_tables.toml` comes from `tools/sh_find_jumptables.py
+  --overrides config/Splatterhouse_switch_overrides.toml`; our `find_jump_tables.py` finds
+  369 of them independently with identical labels. Bink's code sits above the main `.text`
+  (BINK section 0x82F65A00): its tables are needed for the logo movie.
 - `bdzlr` was treated as an unconditional return: the game's memset (0x829B5BA0) lost its
-  tail bytes. Pinned in the config; check our fallthrough fix covers it as well.
-- Their XenonRecomp patch (`patches/reference/xenonrecomp-splatterhouse-pc.patch`) applies
-  cleanly on top of ours, but 18 instructions are then handled twice (duplicate `case`s:
-  ADDC, ADDME, BDNZT, BDZF, EQV, FRSQRTE, LVEHX, MULHD, STFDUX, SUBFZE, VADDSWS, VCFPUXWS128,
-  VCTUXS, VPKSWSS128, VSEL128, VSLO, VSLO128, VSUBSHS). Merge in phase 3: keep ours where
-  both exist (ours tests the right CR bit for BDZF/BDNZT), take theirs for integer divide
-  results (0 on divide by zero), eieio/lwsync/sync fences, db16cyc as a host yield, traps
-  (tw/twi/td/tdi) and the instructions we lack.
+  tail bytes. Pinned in the config.
+- XenonRecomp patch: splatterhouse-PC's fixes merged into `patches/xenonrecomp-sh.patch`
+  (integer divides give 0 on divide by zero, eieio/lwsync/sync fences, db16cyc as a host
+  yield (`ppc_yield_hint`), tw/twi/td/tdi traps call `ppc_trap` (runtime/src/kernel/traps.cpp),
+  lhbrx, lwaux, vrlw, vsubuws, vminuw, vmaxuw and more). Where both patches handled an
+  instruction, ours was kept (ours tests the right CR bit for BDZF/BDNZT).
+- Recompile result: 57,896 functions, 0 unknown instructions, 0 "// ERROR" (after 25
+  fix_switch_bounds.py extents), 59 "falls through" (the fix at work), 1,409 trap sites.
+  All 231 generated files pass a clang syntax check. 159 "Unable to decode" warnings are
+  data at the end of .text (0x82F65664..0x82F65908, no .pdata): harmless.
 - KeTimeStampBundle import slot 0x82000800 must be bound: the game's ms clock reads it.
 - 60 FPS: the game paces itself at 30; some systems misbehave at 60. 0c0de uses the
   xenia-canary game-patches 60 FPS patch (author illusion).
 
-## Next (phase 2 onward)
+## Next
 
-1. `prepare_game.py` on the ISO, `xex_unpack.py`, check MZ and the sections.
-2. Run `sh_find_jumptables.py` on the image, write `config/Splatterhouse_switch_tables.toml`.
-3. Find setjmp/longjmp with `find_helpers.py`; confirm the gprlr helpers.
-4. Merge the XenonRecomp patches (above), recompile, aim for zero warnings.
+1. First Windows build on Robert's PC (Setup or build.py), then boot logs (phase 4).
+2. Bind KeTimeStampBundle and the other kernel variables; implement imports as the log asks.

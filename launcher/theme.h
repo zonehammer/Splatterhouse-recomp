@@ -1,5 +1,6 @@
-// Fracture look for the launcher and Setup: charcoal stone with lava-orange
-// accents, after the game's cracked-earth title art and the app icon.
+// Splatterhouse look for the launcher and Setup: cracked black stone and blood
+// red, after the SH icon (dripping red letters on cracked stone) and the game's
+// gore. Names below still say "lava" for the accent colour (kept from Fracture).
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
 // WM_CTLCOLOR*, buttons, checkboxes and sliders drawn here through
@@ -22,17 +23,17 @@
 
 namespace sh::theme
 {
-    constexpr COLORREF kBg = RGB(20, 18, 17);          // charcoal
-    constexpr COLORREF kPanel = RGB(31, 28, 26);       // a section's stone
-    constexpr COLORREF kEdge = RGB(66, 56, 50);        // borders, slider track
-    constexpr COLORREF kHover = RGB(44, 38, 34);
-    constexpr COLORREF kText = RGB(234, 226, 218);
-    constexpr COLORREF kDim = RGB(156, 144, 132);
-    constexpr COLORREF kDisabled = RGB(96, 88, 82);
-    constexpr COLORREF kLava = RGB(255, 108, 18);
-    constexpr COLORREF kLavaHot = RGB(255, 184, 72);
-    constexpr COLORREF kLavaDeep = RGB(168, 38, 4);
-    constexpr COLORREF kOnLava = RGB(24, 12, 6);       // text on an orange button
+    constexpr COLORREF kBg = RGB(13, 11, 11);          // black stone
+    constexpr COLORREF kPanel = RGB(27, 22, 22);       // a section's stone
+    constexpr COLORREF kEdge = RGB(74, 38, 38);        // borders, slider track (dried blood)
+    constexpr COLORREF kHover = RGB(46, 30, 30);
+    constexpr COLORREF kText = RGB(236, 228, 224);
+    constexpr COLORREF kDim = RGB(150, 134, 132);
+    constexpr COLORREF kDisabled = RGB(92, 80, 80);
+    constexpr COLORREF kLava = RGB(204, 18, 18);       // blood red (the accent)
+    constexpr COLORREF kLavaHot = RGB(240, 58, 48);    // fresh blood, highlights
+    constexpr COLORREF kLavaDeep = RGB(96, 4, 4);      // clotted
+    constexpr COLORREF kOnLava = RGB(252, 240, 236);   // text on a red button
 
     inline HBRUSH Brush(COLORREF c)
     {
@@ -254,8 +255,8 @@ namespace sh::theme
         FillRect(dc, &r, Brush(BackOf(button)));
         if (primary && !disabled)
         {
-            COLORREF top = down ? kLava : hot ? RGB(255, 206, 110) : kLavaHot;
-            COLORREF bottom = down ? kLavaDeep : hot ? RGB(232, 70, 8) : RGB(214, 58, 6);
+            COLORREF top = down ? kLavaDeep : hot ? RGB(236, 40, 34) : RGB(196, 20, 18);
+            COLORREF bottom = down ? RGB(60, 2, 2) : hot ? RGB(140, 8, 8) : RGB(112, 4, 4);
             FillGradient(dc, r, top, bottom);
             Frame(dc, r, hot ? RGB(255, 226, 160) : RGB(120, 30, 0));
         }
@@ -564,9 +565,9 @@ namespace sh::theme
                 b[i] = float(v * 0.90);
             }
 
-        // Cracks: branching random walks out from the title, then lava in them.
+        // Cracks: branching random walks out from the title, dark blood in them.
         std::vector<float> core(r.size()), heat(r.size());
-        Rng rng{ 0x46524143u };   // "FRAC"
+        Rng rng{ 0x53504C41u };   // "SPLA"
         struct Walker { double x, y, angle, width; int steps; };
         std::vector<Walker> walkers;
         // They start around the title and run outwards, as if it broke the stone.
@@ -621,9 +622,9 @@ namespace sh::theme
             double c = core[i] * 0.85;
             // The stone darkens at the lip of a crack, then the glow and the molten core.
             double lip = std::min(1.0, heat[i] * 6.0) * (1 - c);
-            r[i] = float(r[i] * (1 - 0.45 * lip) + glow * 230 + c * 255);
-            g[i] = float(g[i] * (1 - 0.45 * lip) + glow * 78 + c * 175);
-            b[i] = float(b[i] * (1 - 0.45 * lip) + glow * 8 + c * 70);
+            r[i] = float(r[i] * (1 - 0.55 * lip) + glow * 70 + c * 120);
+            g[i] = float(g[i] * (1 - 0.55 * lip) + glow * 2 + c * 6);
+            b[i] = float(b[i] * (1 - 0.55 * lip) + glow * 2 + c * 6);
         }
 
         // Title.
@@ -635,6 +636,47 @@ namespace sh::theme
         int titleX = w / 2 + iconSize / 3;
         RECT box = TextMask(title, w, h, L"SPLATTERHOUSE", kTitleFaces, titleHeight, FW_BOLD, int(5 * k), titleX,
                             int(h * 0.12), true);
+        // Blood running off the letters: from the lowest inked pixel of some columns,
+        // a run that thins as it goes, ending in a drop.
+        {
+            Rng drip{ 0x44524950u };   // "DRIP"
+            int x = std::max(0, int(box.left));
+            while (x < std::min(w, int(box.right)))
+            {
+                int lowest = -1;
+                for (int y = std::min(h - 1, int(box.bottom) + 2); y >= int(box.top); y--)
+                    if (title[size_t(y) * w + x] > 0.6f) { lowest = y; break; }
+                if (lowest >= 0 && drip.Next() < 0.5)
+                {
+                    double len = (0.1 + drip.Next() * drip.Next() * 0.32) * h;
+                    double width = (1.6 + drip.Next() * 2.2) * k;
+                    for (int y = lowest; y < std::min(h, int(lowest + len)); y++)
+                    {
+                        double t = (y - lowest) / len;
+                        double half = width * (1 - 0.45 * t);
+                        for (int xx = int(x - half - 1); xx <= int(x + half + 1); xx++)
+                            if (xx >= 0 && xx < w)
+                            {
+                                float v = float(std::clamp(half + 0.5 - std::abs(xx - double(x)), 0.0, 1.0));
+                                size_t i = size_t(y) * w + xx;
+                                title[i] = std::max(title[i], v);
+                            }
+                    }
+                    double r0 = width * 1.15, cyd = lowest + len;
+                    for (int y = int(cyd - r0 - 1); y <= int(cyd + r0 + 1); y++)
+                        for (int xx = int(x - r0 - 1); xx <= int(x + r0 + 1); xx++)
+                            if (xx >= 0 && xx < w && y >= 0 && y < h)
+                            {
+                                float v = float(std::clamp(r0 + 0.5 - std::hypot(xx - double(x), y - cyd), 0.0, 1.0));
+                                size_t i = size_t(y) * w + xx;
+                                title[i] = std::max(title[i], v);
+                            }
+                    x += int((10 + drip.Next() * 26) * k);
+                }
+                else
+                    x += int(std::max(1.0, 3 * k));
+            }
+        }
         std::vector<float> glow = title, edge = title;
         Blur(glow, w, h, std::max(3, int(10 * k)));
         Blur(edge, w, h, std::max(1, int(1.5 * k)));
@@ -645,50 +687,43 @@ namespace sh::theme
                 size_t i = size_t(y) * w + x;
                 // Shadow / dark rim, then the outer glow.
                 double rim = std::clamp(edge[i] * 1.8 - title[i], 0.0, 1.0);
-                r[i] = float(r[i] * (1 - 0.7 * rim) + glow[i] * 190);
-                g[i] = float(g[i] * (1 - 0.7 * rim) + glow[i] * 62);
-                b[i] = float(b[i] * (1 - 0.7 * rim));
+                r[i] = float(r[i] * (1 - 0.7 * rim) + glow[i] * 90);
+                g[i] = float(g[i] * (1 - 0.7 * rim) + glow[i] * 4);
+                b[i] = float(b[i] * (1 - 0.7 * rim) + glow[i] * 4);
                 if (title[i] <= 0)
                     continue;
-                // Fill: white-hot at the top to deep red at the bottom, with a little grain.
-                double t = std::clamp(double(y - top) / (bottom - top), 0.0, 1.0);
-                double grain = (Fbm(x / (6.0 * k), y / (6.0 * k), 31) - 0.5) * 22;
-                double fr, fg, fb;
-                if (t < 0.5)
-                {
-                    double u = t / 0.5;
-                    fr = 255;
-                    fg = 228 - u * 118;
-                    fb = 150 - u * 135;
-                }
-                else
-                {
-                    double u = (t - 0.5) / 0.5;
-                    fr = 255 - u * 85;
-                    fg = 110 - u * 78;
-                    fb = 15 - u * 10;
-                }
+                // Fill: wet blood, a glossy highlight near the top, darkening downwards
+                // (the drips are darkest).
+                double t = std::clamp(double(y - top) / std::max(1, bottom - top), 0.0, 1.6);
+                double grain = (Fbm(x / (6.0 * k), y / (6.0 * k), 31) - 0.5) * 18;
+                double fr = 218 - std::min(t, 1.0) * 70 - std::max(0.0, t - 1.0) * 90;
+                double fg = 22 - std::min(t, 1.0) * 14;
+                double fb = 18 - std::min(t, 1.0) * 12;
+                double gloss = std::exp(-std::pow((t - 0.16) / 0.07, 2)) * 0.55;
+                fr += (255 - fr) * gloss;
+                fg += (150 - fg) * gloss;
+                fb += (140 - fb) * gloss;
                 // Cracks run through the letters too.
                 // Cracks show faintly through the letters.
                 double crack = std::min(1.0, core[i] * 0.7 + heat[i] * 0.2);
-                fr = fr * (1 - 0.4 * crack) + 70 * crack;
-                fg = fg * (1 - 0.4 * crack) + 16 * crack;
-                fb = fb * (1 - 0.4 * crack);
+                fr = fr * (1 - 0.4 * crack) + 40 * crack;
+                fg = fg * (1 - 0.4 * crack) + 4 * crack;
+                fb = fb * (1 - 0.4 * crack) + 4 * crack;
                 double a = title[i];
                 r[i] = float(r[i] * (1 - a) + (fr + grain) * a);
                 g[i] = float(g[i] * (1 - a) + (fg + grain * 0.6) * a);
                 b[i] = float(b[i] * (1 - a) + fb * a);
             }
 
-        // Lava line along the bottom edge, brightest in the middle.
+        // Blood line along the bottom edge, brightest in the middle.
         for (int y = h - std::max(2, int(3 * k)); y < h; y++)
             for (int x = 0; x < w; x++)
             {
                 double t = 1 - std::abs(x - w * 0.5) / (w * 0.5);
                 size_t i = size_t(y) * w + x;
-                r[i] = float(r[i] * (1 - t) + 255 * t);
-                g[i] = float(g[i] * (1 - t) + (90 + 60 * t) * t);
-                b[i] = float(b[i] * (1 - t) + 10 * t);
+                r[i] = float(r[i] * (1 - t) + 210 * t);
+                g[i] = float(g[i] * (1 - t) + 16 * t);
+                b[i] = float(b[i] * (1 - t) + 14 * t);
             }
 
         BITMAPINFO bi{};

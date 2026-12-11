@@ -1,5 +1,5 @@
 diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
-index fa91527..bd9b5f3 100644
+index fa91527..4a9ea51 100644
 --- a/XenonRecomp/recompiler.cpp
 +++ b/XenonRecomp/recompiler.cpp
 @@ -525,6 +525,128 @@ bool Recompiler::Recompile(
@@ -176,7 +176,78 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_BNE:
          printConditionalBranch(true, "eq");
          break;
-@@ -1135,6 +1277,7 @@ bool Recompiler::Recompile(
+@@ -797,7 +939,12 @@ bool Recompiler::Recompile(
+         break;
+ 
+     case PPC_INST_DB16CYC:
+-        // no op
++        // db16cyc is a "delay 16 cycles" pause hint the Xbox 360 used inside spin-waits
++        // to yield hardware-thread/core execution resources so the peer core makes
++        // progress. Dropping it to a no-op turns guest spinlock ping-pongs into tight
++        // no-yield busy loops that LIVELOCK on the host (RC3 two-worker GPU pump). Emit
++        // a real host yield -- the faithful translation of the hardware pause.
++        println("\tppc_yield_hint();");
+         break;
+ 
+     case PPC_INST_DCBF:
+@@ -826,30 +973,51 @@ bool Recompiler::Recompile(
+         println("{}.u32) & ~127), 0, 128);", r(insn.operands[1]));
+         break;
+ 
++    // Integer divides. PowerPC divides NEVER trap (unlike x86 #DE, and unlike C/C++ '/', which is
++    // UB): the ISA leaves the quotient "undefined" for a zero divisor and for the signed overflow
++    // case (INT_MIN / -1). The Xenon PPU produces 0 for both, and the 32-bit forms write the full
++    // 64-bit rD with the quotient zero-extended (rD[0:31] = 0). Consensus of every reference we
++    // checked (SESSION-106 ITEM 8, investigation.md section 2):
++    //   - Xenia  x64_sequences.cc DIV_I32/DIV_I64 (xor eax,eax; skip idiv on /0 or INT_MIN/-1 -> 0),
++    //            ppc_emit_alu.cc InstrEmit_divwx/divwux (Div(Truncate32) then ZeroExtend to 64),
++    //            test vector instr_divw.s test_divw_6 (-1/1 -> 0x00000000FFFFFFFF);
++    //   - RPCS3  PPUInterpreter.cpp DIVW/DIVWU/DIVD/DIVDU (Cell PPE, same core family: o ? 0 : q);
++    //   - ReXGlue codegen/builders/arithmetic.cpp (same expressions).
++    // The XDK compiler guards real divide-by-zero / overflow with a separate twllei / twlgei trap
++    // (see the trap cases below), which is where the console raises the exception.
++    // The operands are copied to temporaries first, so rD may alias rA or rB.
++    // Record forms: CR0 semantics deliberately left exactly as before (CR0 width is an open
++    // question, see investigation.md section 2 "Open, NOT part of this patch").
+     case PPC_INST_DIVD:
+-        println("\t{}.s64 = {}.s64 / {}.s64;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{{ const int64_t a_ = {}.s64, b_ = {}.s64; {}.s64 = (b_ == 0 || (a_ == INT64_MIN && b_ == -1)) ? 0 : a_ / b_; }}",
++            r(insn.operands[1]), r(insn.operands[2]), r(insn.operands[0]));
+         break;
+ 
+     case PPC_INST_DIVDU:
+-        println("\t{}.u64 = {}.u64 / {}.u64;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{{ const uint64_t a_ = {}.u64, b_ = {}.u64; {}.u64 = b_ == 0 ? 0 : a_ / b_; }}",
++            r(insn.operands[1]), r(insn.operands[2]), r(insn.operands[0]));
+         if (strchr(insn.opcode->name, '.'))
+             println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
+         break;
+ 
+     case PPC_INST_DIVW:
+-        println("\t{}.s32 = {}.s32 / {}.s32;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{{ const int32_t a_ = {}.s32, b_ = {}.s32; {}.u64 = uint32_t((b_ == 0 || (a_ == INT32_MIN && b_ == -1)) ? 0 : a_ / b_); }}",
++            r(insn.operands[1]), r(insn.operands[2]), r(insn.operands[0]));
+         if (strchr(insn.opcode->name, '.'))
+             println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
+         break;
+ 
+     case PPC_INST_DIVWU:
+-        println("\t{}.u32 = {}.u32 / {}.u32;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{{ const uint32_t a_ = {}.u32, b_ = {}.u32; {}.u64 = uint32_t(b_ == 0 ? 0u : a_ / b_); }}",
++            r(insn.operands[1]), r(insn.operands[2]), r(insn.operands[0]));
+         if (strchr(insn.opcode->name, '.'))
+             println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
+         break;
+ 
+     case PPC_INST_EIEIO:
+-        // no op
++        // eieio orders storage accesses (esp. to device/uncached memory); see LWSYNC
++        // note. A release fence reproduces its store-ordering guarantee.
++        println("\t__atomic_thread_fence(__ATOMIC_RELEASE);");
+         break;
+ 
+     case PPC_INST_EXTSB:
+@@ -1135,6 +1303,7 @@ bool Recompiler::Recompile(
  
      case PPC_INST_LVEWX:
      case PPC_INST_LVEWX128:
@@ -184,7 +255,22 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_LVX:
      case PPC_INST_LVX128:
          // NOTE: for endian swapping, we reverse the whole vector instead of individual elements.
-@@ -1260,7 +1403,7 @@ bool Recompiler::Recompile(
+@@ -1209,7 +1378,13 @@ bool Recompiler::Recompile(
+         break;
+ 
+     case PPC_INST_LWSYNC:
+-        // no op
++        // lwsync is a lightweight memory barrier ordering loads/stores across cores; the
++        // Xbox 360's cache-coherent multi-core relied on it for lock-free producer/
++        // consumer + spinlock protocols. Emitting no-op lets the host compiler/CPU
++        // reorder the plain PPC_LOAD/PPC_STORE around the atomics, so one guest thread
++        // sees STALE values the peer wrote (the RC3 two-worker GPU-pump livelock). A real
++        // acquire-release fence reproduces the hardware ordering.
++        println("\t__atomic_thread_fence(__ATOMIC_ACQ_REL);");
+         break;
+ 
+     case PPC_INST_LWZ:
+@@ -1260,7 +1435,7 @@ bool Recompiler::Recompile(
          break;
  
      case PPC_INST_MFTB:
@@ -193,7 +279,7 @@ index fa91527..bd9b5f3 100644
          break;
  
      case PPC_INST_MR:
-@@ -1311,6 +1454,17 @@ bool Recompiler::Recompile(
+@@ -1311,6 +1486,17 @@ bool Recompiler::Recompile(
              println("\t{}.compare<int32_t>({}.s32, 0, {});", cr(0), r(insn.operands[0]), xer());
          break;
  
@@ -211,7 +297,7 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_MULLD:
          println("\t{}.s64 = {}.s64 * {}.s64;", r(insn.operands[0]), r(insn.operands[1]), r(insn.operands[2]));
          break;
-@@ -1386,6 +1540,8 @@ bool Recompiler::Recompile(
+@@ -1386,6 +1572,8 @@ bool Recompiler::Recompile(
      {
          const uint64_t mask = ComputeMask(insn.operands[3] + 32, insn.operands[4] + 32);
          println("\t{}.u64 = (__builtin_rotateleft32({}.u32, {}) & 0x{:X}) | ({}.u64 & 0x{:X});", r(insn.operands[0]), r(insn.operands[1]), insn.operands[2], mask, r(insn.operands[0]), ~mask);
@@ -220,7 +306,7 @@ index fa91527..bd9b5f3 100644
          break;
      }
  
-@@ -1671,6 +1827,13 @@ bool Recompiler::Recompile(
+@@ -1671,12 +1859,62 @@ bool Recompiler::Recompile(
          println("\t{}.u32 = {};", r(insn.operands[2]), ea());
          break;
  
@@ -234,7 +320,204 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_STWUX:
          println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
          println("\tPPC_STORE_U32({}, {}.u32);", ea(), r(insn.operands[0]));
-@@ -1769,6 +1932,7 @@ bool Recompiler::Recompile(
+         println("\t{}.u32 = {};", r(insn.operands[1]), ea());
+         break;
+ 
++    case PPC_INST_LWAUX:
++        println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
++        println("\t{}.s64 = int32_t(PPC_LOAD_U32({}));", r(insn.operands[0]), ea());
++        println("\t{}.u32 = {};", r(insn.operands[1]), ea());
++        break;
++
++    case PPC_INST_BDZT:
++        println("\t--{}.u64;", ctr());
++        println("\tif ({}.u32 == 0 && {}.eq) goto loc_{:X};", ctr(), cr(insn.operands[0] / 4), insn.operands[1]);
++        break;
++
++    case PPC_INST_LHBRX:
++        print("\t{}.u64 = __builtin_bswap16(PPC_LOAD_U16(", r(insn.operands[0]));
++        if (insn.operands[1] != 0)
++            print("{}.u32 + ", r(insn.operands[1]));
++        println("{}.u32));", r(insn.operands[2]));
++        break;
++
++    case PPC_INST_VSUBUWS:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{{ int64_t s = int64_t({}.u32[{}]) - {}.u32[{}]; {}.u32[{}] = s < 0 ? 0u : uint32_t(s); }}", v(insn.operands[1]), i, v(insn.operands[2]), i, v(insn.operands[0]), i);
++        break;
++
++    case PPC_INST_VMINUW:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{}.u32[{}] = {}.u32[{}] < {}.u32[{}] ? {}.u32[{}] : {}.u32[{}];", v(insn.operands[0]), i, v(insn.operands[1]), i, v(insn.operands[2]), i, v(insn.operands[1]), i, v(insn.operands[2]), i);
++        break;
++
++    case PPC_INST_VMAXUW:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{}.u32[{}] = {}.u32[{}] > {}.u32[{}] ? {}.u32[{}] : {}.u32[{}];", v(insn.operands[0]), i, v(insn.operands[1]), i, v(insn.operands[2]), i, v(insn.operands[1]), i, v(insn.operands[2]), i);
++        break;
++
++    case PPC_INST_VMINSW:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{}.s32[{}] = {}.s32[{}] < {}.s32[{}] ? {}.s32[{}] : {}.s32[{}];", v(insn.operands[0]), i, v(insn.operands[1]), i, v(insn.operands[2]), i, v(insn.operands[1]), i, v(insn.operands[2]), i);
++        break;
++
++    case PPC_INST_VRLW:
++        for (size_t i = 0; i < 4; i++)
++            println("\t{{ uint32_t x = {}.u32[{}]; uint32_t n = {}.u32[{}] & 31; {}.u32[{}] = n ? ((x << n) | (x >> (32 - n))) : x; }}", v(insn.operands[1]), i, v(insn.operands[2]), i, v(insn.operands[0]), i);
++        break;
++
+     case PPC_INST_STWX:
+         print("{}", mmioStore() ? "\tPPC_MM_STORE_U32(" : "\tPPC_STORE_U32(");
+         if (insn.operands[1] != 0)
+@@ -1711,28 +1949,128 @@ bool Recompiler::Recompile(
+         break;
+ 
+     case PPC_INST_SYNC:
+-        // no op
+-        break;
+-
+-    case PPC_INST_TDLGEI:
+-        // no op
+-        break;
+-
+-    case PPC_INST_TDLLEI:
+-        // no op
+-        break;
+-
+-    case PPC_INST_TWI:
+-        // no op
+-        break;
++        // sync (heavyweight) = full memory barrier; see LWSYNC note. Emit seq_cst fence.
++        println("\t__atomic_thread_fence(__ATOMIC_SEQ_CST);");
++        break;
++
++    // Trap word / doubleword: tw, twi, td, tdi and every extended mnemonic the disassembler yields
++    // (tw<cc>[i], td<cc>[i], the POWER t<cc>[i] aliases, trap). Faithful: evaluate the TO condition
++    // on the real operands and, when it holds, raise the trap through the runtime hook ppc_trap()
++    // (on the console a taken trap raises a program exception; the XDK uses twllei/twlgei as its
++    // divide-by-zero / INT_MIN/-1 guards and twi 31,r0,N as kernel service traps: 20/26 DbgPrint,
++    // 22 debugbreak). Previously these were emitted as no-ops.
++    // TO/RA/RB/SI are decoded from the raw instruction word so one path covers every mnemonic.
++    // TO bits (PowerPC ISA 3.3.10): 0x10 a<b signed, 0x08 a>b signed, 0x04 a==b, 0x02 a<b unsigned,
++    // 0x01 a>b unsigned. tw/twi compare the low 32 bits (equivalent to the ISA's EXTS(rA[32:63])
++    // compares, since sign extension preserves both signed and unsigned order); td/tdi compare all
++    // 64 bits; the immediate is EXTS(SI). TO=0 never traps (nothing emitted); a TO whose bits
++    // cover every ordering (e.g. 31, as in twi 31,r0,N / trap) is emitted as an unconditional call.
++    // The call is a single self-contained statement and ppc_trap may return (DbgPrint/service
++    // traps twi 20/25/26 continue; every other trap is fatal in the runtime), so execution falls through to the next guest instruction exactly as before.
++    case PPC_INST_TDLGTI: case PPC_INST_TDLLTI: case PPC_INST_TDEQI: case PPC_INST_TDLGEI:
++    case PPC_INST_TDLNLI: case PPC_INST_TDLLEI: case PPC_INST_TDLNGI: case PPC_INST_TDGTI:
++    case PPC_INST_TDGEI: case PPC_INST_TDNLI: case PPC_INST_TDLTI: case PPC_INST_TDLEI:
++    case PPC_INST_TDNGI: case PPC_INST_TDNEI: case PPC_INST_TDI: case PPC_INST_TWLGTI:
++    case PPC_INST_TLGTI: case PPC_INST_TWLLTI: case PPC_INST_TLLTI: case PPC_INST_TWEQI:
++    case PPC_INST_TEQI: case PPC_INST_TWLGEI: case PPC_INST_TLGEI: case PPC_INST_TWLNLI:
++    case PPC_INST_TLNLI: case PPC_INST_TWLLEI: case PPC_INST_TLLEI: case PPC_INST_TWLNGI:
++    case PPC_INST_TLNGI: case PPC_INST_TWGTI: case PPC_INST_TGTI: case PPC_INST_TWGEI:
++    case PPC_INST_TGEI: case PPC_INST_TWNLI: case PPC_INST_TNLI: case PPC_INST_TWLTI:
++    case PPC_INST_TLTI: case PPC_INST_TWLEI: case PPC_INST_TLEI: case PPC_INST_TWNGI:
++    case PPC_INST_TNGI: case PPC_INST_TWNEI: case PPC_INST_TNEI: case PPC_INST_TWI:
++    case PPC_INST_TI: case PPC_INST_TWLGT: case PPC_INST_TLGT: case PPC_INST_TWLLT:
++    case PPC_INST_TLLT: case PPC_INST_TWEQ: case PPC_INST_TEQ: case PPC_INST_TWLGE:
++    case PPC_INST_TLGE: case PPC_INST_TWLNL: case PPC_INST_TLNL: case PPC_INST_TWLLE:
++    case PPC_INST_TLLE: case PPC_INST_TWLNG: case PPC_INST_TLNG: case PPC_INST_TWGT:
++    case PPC_INST_TGT: case PPC_INST_TWGE: case PPC_INST_TGE: case PPC_INST_TWNL:
++    case PPC_INST_TNL: case PPC_INST_TWLT: case PPC_INST_TLT: case PPC_INST_TWLE:
++    case PPC_INST_TLE: case PPC_INST_TWNG: case PPC_INST_TNG: case PPC_INST_TWNE:
++    case PPC_INST_TNE: case PPC_INST_TRAP: case PPC_INST_TW: case PPC_INST_T:
++    case PPC_INST_TDLGT: case PPC_INST_TDLLT: case PPC_INST_TDEQ: case PPC_INST_TDLGE:
++    case PPC_INST_TDLNL: case PPC_INST_TDLLE: case PPC_INST_TDLNG: case PPC_INST_TDGT:
++    case PPC_INST_TDGE: case PPC_INST_TDNL: case PPC_INST_TDLT: case PPC_INST_TDLE:
++    case PPC_INST_TDNG: case PPC_INST_TDNE: case PPC_INST_TD:
++    {
++        const uint32_t w = insn.instruction;
++        const uint32_t op = w >> 26;
++        const uint32_t to = (w >> 21) & 0x1F;
++        const uint32_t ra = (w >> 16) & 0x1F;
++        const uint32_t rb = (w >> 11) & 0x1F;
++        const uint32_t xo = (w >> 1) & 0x3FF;
++        const bool imm = (op == 2 || op == 3);                  // tdi = 2, twi = 3
++        const bool dword = (op == 2) || (op == 31 && xo == 68); // tdi, td (tw = 31/4)
++        if (!imm && !(op == 31 && (xo == 4 || xo == 68)))
++        {
++            fmt::println("ERROR: trap mnemonic {} at {:X} has unexpected encoding {:08X}", insn.opcode->name, base, w);
++            return false;
++        }
++        if (to == 0)
++            break;                                              // never traps
+ 
+-    case PPC_INST_TWLGEI:
+-        // no op
+-        break;
++        const int64_t si = int16_t(w & 0xFFFF);                 // EXTS(SI)
++        const std::string ra_name = r(ra);
++        std::string as, au, bs, bu, bv;
++        if (dword)
++        {
++            as = fmt::format("{}.s64", ra_name);
++            au = fmt::format("{}.u64", ra_name);
++        }
++        else
++        {
++            as = fmt::format("{}.s32", ra_name);
++            au = fmt::format("{}.u32", ra_name);
++        }
++        if (imm)
++        {
++            bs = dword ? fmt::format("int64_t({}ll)", si) : fmt::format("int32_t({})", int32_t(si));
++            bu = dword ? fmt::format("0x{:X}ull", uint64_t(si)) : fmt::format("0x{:X}u", uint32_t(si));
++            bv = fmt::format("0x{:X}ull", uint64_t(si));
++        }
++        else
++        {
++            const std::string rb_name = r(rb);
++            bs = fmt::format("{}.{}", rb_name, dword ? "s64" : "s32");
++            bu = fmt::format("{}.{}", rb_name, dword ? "u64" : "u32");
++            bv = fmt::format("{}.u64", rb_name);
++        }
++        const std::string call = fmt::format("ppc_trap(ctx, base, 0x{:X}, 0x{:08X}, {}.u64, {})", base, w, ra_name, bv);
+ 
+-    case PPC_INST_TWLLEI:
+-        // no op
++        // Relation for one signedness from its (lt, gt, eq) bits; nullptr = no bits, "" = always.
++        auto rel = [](bool lt, bool gt, bool eq) -> const char*
++            {
++                if (lt && gt && eq) return "";
++                if (lt && gt) return "!=";
++                if (lt && eq) return "<=";
++                if (gt && eq) return ">=";
++                if (lt) return "<";
++                if (gt) return ">";
++                if (eq) return "==";
++                return nullptr;
++            };
++        const bool slt = to & 0x10, sgt = to & 0x08, eq = to & 0x04, ult = to & 0x02, ugt = to & 0x01;
++        const bool hasS = slt || sgt;
++        // EQ is identical for both signednesses; attach it to the signed half if present, else to
++        // the unsigned half (if neither half has lt/gt bits, EQ alone is an unsigned ==).
++        const char* rs = rel(slt, sgt, eq && hasS);
++        const char* ru = rel(ult, ugt, eq && !hasS);
++
++        if ((rs && !*rs) || (ru && !*ru))
++        {
++            println("\t{};", call);                            // condition always true
++            break;
++        }
++        std::string cond;
++        if (rs)
++            cond = fmt::format("{} {} {}", as, rs, bs);
++        if (ru)
++        {
++            if (!cond.empty())
++                cond += " || ";
++            cond += fmt::format("{} {} {}", au, ru, bu);
++        }
++        println("\tif (__builtin_expect(!!({}), 0)) {};", cond, call);
+         break;
++    }
+ 
+     case PPC_INST_VADDFP:
+     case PPC_INST_VADDFP128:
+@@ -1769,6 +2107,7 @@ bool Recompiler::Recompile(
          println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_and_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8)));", v(insn.operands[0]), v(insn.operands[1]), v(insn.operands[2]));
          break;
  
@@ -242,7 +525,7 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_VANDC128:
          println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8)));", v(insn.operands[0]), v(insn.operands[2]), v(insn.operands[1]));
          break;
-@@ -1831,7 +1995,20 @@ bool Recompiler::Recompile(
+@@ -1831,7 +2170,20 @@ bool Recompiler::Recompile(
  
      case PPC_INST_VCMPBFP:
      case PPC_INST_VCMPBFP128:
@@ -264,7 +547,7 @@ index fa91527..bd9b5f3 100644
          break;
  
      case PPC_INST_VCMPEQFP:
-@@ -1899,7 +2076,12 @@ bool Recompiler::Recompile(
+@@ -1899,7 +2251,12 @@ bool Recompiler::Recompile(
      case PPC_INST_VMADDFP:
      case PPC_INST_VMADDFP128:
          printSetFlushMode(true);
@@ -278,7 +561,7 @@ index fa91527..bd9b5f3 100644
          break;
  
      case PPC_INST_VMAXFP:
-@@ -1963,7 +2145,9 @@ bool Recompiler::Recompile(
+@@ -1963,7 +2320,9 @@ bool Recompiler::Recompile(
      case PPC_INST_VNMSUBFP:
      case PPC_INST_VNMSUBFP128:
          printSetFlushMode(true);
@@ -289,7 +572,7 @@ index fa91527..bd9b5f3 100644
          break;
  
      case PPC_INST_VOR:
-@@ -2014,6 +2198,40 @@ bool Recompiler::Recompile(
+@@ -2014,6 +2373,40 @@ bool Recompiler::Recompile(
              println("\t{}.u32[{}] = {}.u32;", v(insn.operands[0]), insn.operands[4], temp());
              break;
  
@@ -330,7 +613,7 @@ index fa91527..bd9b5f3 100644
          case 5: // float16_4
              if (insn.operands[3] != 2 || insn.operands[4] > 2)
                  fmt::println("Unexpected float16_4 pack instruction at {:X}", base);
-@@ -2088,6 +2306,7 @@ bool Recompiler::Recompile(
+@@ -2088,6 +2481,7 @@ bool Recompiler::Recompile(
          break;
  
      case PPC_INST_VSEL:
@@ -338,7 +621,7 @@ index fa91527..bd9b5f3 100644
          println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8))));", v(insn.operands[0]), v(insn.operands[3]), v(insn.operands[1]), v(insn.operands[3]), v(insn.operands[2]));
          break;
  
-@@ -2102,6 +2321,14 @@ bool Recompiler::Recompile(
+@@ -2102,6 +2496,14 @@ bool Recompiler::Recompile(
          println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_alignr_epi8(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8), {}));", v(insn.operands[0]), v(insn.operands[1]), v(insn.operands[2]), 16 - insn.operands[3]);
          break;
  
@@ -353,7 +636,7 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_VSLW:
      case PPC_INST_VSLW128:
          // TODO: vectorize, ensure endianness is correct
-@@ -2178,6 +2405,74 @@ bool Recompiler::Recompile(
+@@ -2178,6 +2580,74 @@ bool Recompiler::Recompile(
          }
          break;
  
@@ -428,7 +711,7 @@ index fa91527..bd9b5f3 100644
      case PPC_INST_VSUBUBS:
          println("\tsimde_mm_store_si128((simde__m128i*){}.u8, simde_mm_subs_epu8(simde_mm_load_si128((simde__m128i*){}.u8), simde_mm_load_si128((simde__m128i*){}.u8)));", v(insn.operands[0]), v(insn.operands[1]), v(insn.operands[2]));
          break;
-@@ -2212,6 +2507,20 @@ bool Recompiler::Recompile(
+@@ -2212,6 +2682,20 @@ bool Recompiler::Recompile(
              println("\t{} = {};", v(insn.operands[0]), vTemp());
              break;
  
@@ -449,7 +732,7 @@ index fa91527..bd9b5f3 100644
          default:
              println("\t__builtin_debugtrap();");
              break;
-@@ -2438,10 +2747,25 @@ bool Recompiler::Recompile(const Function& fn)
+@@ -2438,10 +2922,25 @@ bool Recompiler::Recompile(const Function& fn)
          ++data;
      }
  
@@ -480,10 +763,21 @@ index fa91527..bd9b5f3 100644
      println("}}\n");
  
 diff --git a/XenonUtils/ppc_context.h b/XenonUtils/ppc_context.h
-index 31a86cd..c6c0d13 100644
+index 31a86cd..f72ab49 100644
 --- a/XenonUtils/ppc_context.h
 +++ b/XenonUtils/ppc_context.h
-@@ -109,6 +109,10 @@
+@@ -12,6 +12,10 @@
+ #include <cstdlib>
+ #include <cstring>
+ 
++// Faithful translation of the PPC db16cyc pause hint: a real host scheduler yield so
++// guest spin-waits let their peer thread progress (see recompiler.cpp PPC_INST_DB16CYC).
++extern "C" void ppc_yield_hint();
++
+ #include <x86/avx.h>
+ #include <x86/sse.h>
+ #include <x86/sse4.1.h>
+@@ -109,6 +113,10 @@
  
  #define PPC_LOOKUP_FUNC(x, y) *(PPCFunc**)(x + PPC_IMAGE_BASE + PPC_IMAGE_SIZE + (uint64_t(uint32_t(y) - PPC_CODE_BASE) * 2))
  
@@ -494,7 +788,7 @@ index 31a86cd..c6c0d13 100644
  #ifndef PPC_CALL_INDIRECT_FUNC
  #define PPC_CALL_INDIRECT_FUNC(x) (PPC_LOOKUP_FUNC(base, x))(ctx, base)
  #endif
-@@ -191,6 +195,34 @@ struct PPCCRRegister
+@@ -191,6 +199,34 @@ struct PPCCRRegister
      }
  };
  
@@ -529,6 +823,21 @@ index 31a86cd..c6c0d13 100644
  union alignas(0x10) PPCVRegister
  {
      int8_t s8[16];
+@@ -544,6 +580,14 @@ struct alignas(0x40) PPCContext
+ #endif
+ };
+ 
++// Faithful PPC trap (tw/twi/td/tdi and all extended mnemonics, see recompiler.cpp): called by
++// recompiled code when the instruction's TO condition holds (unconditionally for TO=31, e.g. the
++// twi 31,r0,N kernel service traps). guest_pc/insn identify the site (insn = raw instruction
++// word, TO/RA/SI decodable from it); a = (RA), b = (RB) or EXTS(SI). Defined by the runtime; it
++// may return, in which case guest execution continues with the next instruction.
++extern "C" void ppc_trap(PPCContext& ctx, uint8_t* base, uint32_t guest_pc, uint32_t insn,
++                         uint64_t a, uint64_t b);
++
+ inline uint8_t VectorMaskL[] =
+ {
+     0x0F, 0x0E, 0x0D, 0x0C, 0x0B, 0x0A, 0x09, 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x00,
 diff --git a/XenonUtils/xex.cpp b/XenonUtils/xex.cpp
 index 4e79042..377622f 100644
 --- a/XenonUtils/xex.cpp
