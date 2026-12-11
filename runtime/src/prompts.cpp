@@ -524,8 +524,11 @@ namespace
             { 0x6e01160fcc50e6a4ull, 32, 32, Symbol::Square },  // X
         };
 #else
-        // Splatterhouse: filled in from a texscan\ run.
-        static const Known kIcons[] = { { 0, 0, 0, Symbol::None } };
+        // Splatterhouse (texscan\, 2026-12-11): the stick icons, a picture with a
+        // white caption. The face buttons (64x64 orbs) are told apart by colour.
+        static const Known kIcons[] = {
+            { 0xb824e771721bd228ull, 64, 64, Symbol::LPress },  // LS
+        };
 #endif
         for (auto& i : kIcons)
             if (i.hash && i.hash == hash && i.w == w && i.h == h)
@@ -706,7 +709,8 @@ namespace sh::prompts
             ShIcon icon;
             icon.sym = KnownIcon(hash, w, h);
             icon.kind = ShKind::Label;
-            if (GAME_FR && (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32)))
+            if ((GAME_FR && (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32))) ||
+                (GAME_SH && icon.sym == Symbol::None && w == 64 && h == 64))
             {
                 std::vector<Rgba> px(w * h);
                 DecodeDxt5(lin.data(), int(w), int(h), px.data());
@@ -744,11 +748,13 @@ namespace sh::prompts
                 {
                     label.kind = Label::Kind::Text;
                     label.text = name;
-                    redrawn = sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                    redrawn = GAME_SH ? sh::prompt_art::RecaptionWhite(px.data(), int(w), int(h), label)
+                                      : sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
                 }
             }
             else if (haveKey)
-                redrawn = sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                redrawn = GAME_SH ? sh::prompt_art::RecaptionWhite(px.data(), int(w), int(h), label)
+                                  : sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
             if (redrawn)
                 EncodeDxt5(px.data(), int(w), int(h), out.data());
         }
