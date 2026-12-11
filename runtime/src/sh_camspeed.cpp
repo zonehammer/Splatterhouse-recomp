@@ -73,7 +73,8 @@ PPC_FUNC(sub_8277EB10)
 {
     uint32_t group = ctx.r5.u32, axis = ctx.r6.u32;
     __imp__sub_8277EB10(ctx, base);
-    if (group != 2 || axis > 1)
+    // Horizontal (yaw, right stick X) only: vertical stays at the game's speed.
+    if (group != 2 || axis != 0)
         return;
     int32_t v = int32_t(ctx.r3.u32);
     float k = Factor(base, true);
@@ -81,7 +82,7 @@ PPC_FUNC(sub_8277EB10)
     if (v != 0 && s_logged < 4)
     {
         s_logged++;
-        sh::Log("Camera speed: right stick %c = %d, x%.2f", axis ? 'Y' : 'X', v, k);
+        sh::Log("Camera speed: right stick X = %d, x%.2f", v, k);
     }
     if (v != 0 && k != 1.0f)
         ctx.r3.s64 = int32_t(std::lround(v * k));

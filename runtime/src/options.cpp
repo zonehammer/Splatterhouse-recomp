@@ -182,7 +182,7 @@ namespace sh::options
 #if GAME_SH
             std::fprintf(f, "# field_of_view: the camera's field of view in percent of the game's own, 50-250 (100 = as the game has it)\n");
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
-            std::fprintf(f, "# camera_speed: right stick camera turn speed in percent of the game's own, 50-600 (100 = as the game has it)\n");
+            std::fprintf(f, "# camera_speed: right stick horizontal camera turn speed (vertical unchanged) in percent of the game's own, 50-600 (100 = as the game has it)\n");
             std::fprintf(f, "camera_speed = %d\n", s_cameraSpeed.load());
             std::fprintf(f, "# blood_colour: 0 red (the game's), 1 green, 2 blue, 3 purple, 4 black, 5 yellow, 6 white, 7 rainbow\n");
             std::fprintf(f, "blood_colour = %d\n", s_bloodColour.load());
