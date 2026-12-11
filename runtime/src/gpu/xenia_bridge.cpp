@@ -1185,7 +1185,7 @@ namespace
             {
                 int fov = sh::options::CameraFov(), pick = fov;
                 Row("Field of view", "The camera's view, in percent of the game's own (100%). Wider shows more around Rick.");
-                ImGui::SliderInt("##camfov", &pick, 75, 150, "%d%%");
+                ImGui::SliderInt("##camfov", &pick, 50, 250, "%d%%");
                 if (pick != fov)
                     sh::options::SetCameraFov(pick);
             }

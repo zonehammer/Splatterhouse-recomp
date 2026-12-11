@@ -1455,7 +1455,7 @@ namespace
         Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 90);
         Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 260, 110, 26, kKeyboard);
         Label(L"Field of view", 22, 294);
-        Slider(kFov, kFovValue, 136, 292, 150, 75, 150, clampIni("field_of_view", 100, 75, 150), L"%");
+        Slider(kFov, kFovValue, 136, 292, 150, 50, 250, clampIni("field_of_view", 100, 50, 250), L"%");
         // Ultrawide: Splatterhouse sizes its picture from the video mode, so wider
         // screens get a wider view (the game is told the screen's shape at startup).
         Check(kWidescreen, L"Ultrawide", 116, 264, ini.Get("widescreen", 0) != 0, 94);
