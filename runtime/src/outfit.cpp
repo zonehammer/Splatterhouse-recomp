@@ -28,6 +28,7 @@ namespace sh::outfit
             bool armour = false;   // Fracture: panel colour and plate shade
             bool skin = false;     // Fracture: Jet's skin tone
         };
+        const char* const kShades[] = { "Original", "Darker", "Lighter" };
 #if GAME_FR
         // Jet Brody's armour (1024x1024 DXT1, loaded with his face): dark grey
         // plates with red panels. (Not the camo armour with a helmet: that's
@@ -36,7 +37,6 @@ namespace sh::outfit
             { "Jet's armour", 0xd98a777967fd8881ull, 18, 524288, Pick::kCamo, false, true },
             { "Jet's face", 0xc6536bafc5af39fbull, 18, 131072, Pick::kSkin, false, false, true },
         };
-        const char* const kShades[] = { "Original", "Darker", "Lighter" };
 #else
         const Target kTargets[] = {
             { "top", 0x7e3ef1552e320708ull, 18, 524288, Pick::kRed },        // with her skin and tattoos

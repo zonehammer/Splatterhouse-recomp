@@ -15,7 +15,12 @@ the new-recomp playbook. Other games' hooks stay compiled out behind their `GAME
   image 0x12C0000 bytes at 0x82000000, PE timestamp 0x4CB38116.
 - splatterhouse-PC develops against a dump of the same size with another SHA-256
   (`303fa982...`) but the same title ID, media ID and XEX version: the same executable,
-  so its addresses apply here. Verify byte-for-byte when the xex is decrypted (phase 2).
+  so its addresses apply here. Checked on the decrypted image: the gprlr helpers are at
+  0x829B55C0 / 0x829B5610 as they say.
+- Decrypted image (encryption 1, compression 1 = basic): MZ, SHA-256 `1d4c839b...c064a`.
+  Sections: .rdata 0x82000600, .pdata 0x821BAE00, BINKCONS 0x82206A00, .text 0x82210000
+  (0xD55908), BINK 0x82F65A00 (0xFE18, more code), .data 0x82F80400, .tls 0x831FD000,
+  .idata 0x83220000.
 
 ## Existing Splatterhouse ports (surveyed 2026-12-11)
 
