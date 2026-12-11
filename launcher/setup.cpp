@@ -1,4 +1,4 @@
-// Fracture Setup: one window that turns a Fracture disc image into a playable build.
+// Splatterhouse Setup: one window that turns a Splatterhouse disc image into a playable build.
 //
 // Pick the ISO (or an already extracted disc folder) and a folder, press
 // Install. Setup then

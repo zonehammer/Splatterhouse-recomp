@@ -2,7 +2,7 @@
 
 ![Splatterhouse Recompiled](docs/banner.jpg)
 
-A work-in-progress native Windows port of **Splatterhouse** (Xbox 360, 2010, BottleRocket
+A native Windows port of **Splatterhouse** (Xbox 360, 2010, BottleRocket
 Entertainment / Namco Bandai Games) made by **static recompilation**: the game's PowerPC code is
 translated to C++ and compiled for x64, then run on a small runtime that plays the part of the
 console. Graphics and audio use [Xenia](https://github.com/xenia-project/xenia)'s GPU and audio
@@ -22,9 +22,33 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**Early work in progress (0.0.x): not playable yet.** The repository is set up and the
-recompiler configuration is being brought over from the earlier Splatterhouse ports.
-Follow the commits for progress.
+**1.0.0: playable from start to finish.** The game runs natively with:
+
+- **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
+- **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
+  stretching; the HUD stays 16:9.
+- **Field of view** slider, 50-250% of the game's own (launcher and F1).
+- **Keyboard and mouse**, rebindable in the launcher (mouse: left = light attack,
+  right = heavy attack, middle = grab).
+- **Button prompts that match your controller**: Xbox or PlayStation icons,
+  picked automatically from your controller or set in the launcher.
+- Saves in `game\hdd`, with backups, and an in-game settings overlay on **F1**.
+
+Problems: press **Report a bug** in the launcher, or attach the newest
+`build\runtime\logs\run-NNNN_*` folder to an issue.
+
+### Default keyboard controls
+
+| Action | Key |
+| --- | --- |
+| Move / camera | WASD / mouse |
+| Jump (A) | Space |
+| Light attack (X) | J or left mouse |
+| Heavy attack (Y) | K or right mouse |
+| Grab (B) | F or middle mouse |
+| LB / RB / LT / RT | Q / E / Z / C |
+| Start / Back | Enter / Backspace |
+| Settings overlay | F1 |
 
 ## Installing (Windows 10/11, 64-bit)
 
@@ -88,7 +112,7 @@ saves and settings stay.
 - [Pa3uk/Splatterhouserecomp](https://github.com/Pa3uk/Splatterhouserecomp): a binary-only
   release; nothing taken, listed for completeness.
 - The 60 FPS patch for Xenia in [xenia-canary/game-patches](https://github.com/xenia-canary/game-patches)
-  (author *illusion*), when it is brought over.
+  (author *illusion*): the frame-pacing switch the frame-rate unlock builds on.
 - [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) (hedge-dev): the recompiler.
 - [Xenia Canary](https://github.com/xenia-canary/xenia-canary): the resolve readback /
   downscale and the reference for host occlusion queries.
