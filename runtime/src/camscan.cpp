@@ -423,7 +423,7 @@ namespace sh::camscan
                 return;
             }
             std::fprintf(report, "# Perspective matrices: address, x scale, y scale, aspect (y/x), vertical / horizontal FOV\n");
-            std::vector<Candidate> found, ortho, views;
+            std::vector<Candidate> found, ortho, views, frustums;
             static constexpr int kZero[] = { 1, 2, 3, 4, 6, 7, 8, 9, 12, 13, 15 };
             static constexpr int kOrthoZero[] = { 1, 2, 4, 6, 8, 9 };
             for (auto& r : Snapshot())
@@ -436,10 +436,12 @@ namespace sh::camscan
                     auto be32 = [&](size_t o) {
                         return uint32_t(d[o]) << 24 | uint32_t(d[o + 1]) << 16 | uint32_t(d[o + 2]) << 8 | d[o + 3];
                     };
-                    if (be32(off) == 1280 && views.size() < 100)
+                    // (Splatterhouse draws at 1024x576.)
+                    uint32_t vw = be32(off), vh = vw == 1280 ? 720u : vw == 1024 ? 576u : 0u;
+                    if (vh && views.size() < 100)
                     {
-                        if (be32(off + 4) == 720 && be32(off + 8) == 0 && be32(off + 12) == 0 && be32(off + 16) == 1280 &&
-                            be32(off + 20) == 720)
+                        if (be32(off + 4) == vh && be32(off + 8) == 0 && be32(off + 12) == 0 && be32(off + 16) == vw &&
+                            be32(off + 20) == vh)
                         {
                             Candidate c{};
                             c.addr = r.guest + uint32_t(off) + 16;   // its width
@@ -447,13 +449,31 @@ namespace sh::camscan
                             views.push_back(c);
                         }
                     }
-                    if (be32(off) == 0 && be32(off + 4) == 0 && be32(off + 8) == 1280 && be32(off + 12) == 720 &&
+                    if (be32(off) == 0 && be32(off + 4) == 0 &&
+                        ((be32(off + 8) == 1280 && be32(off + 12) == 720) || (be32(off + 8) == 1024 && be32(off + 12) == 576)) &&
                         BeFloat(d + off + 16) == 0.0f && BeFloat(d + off + 20) == 1.0f && views.size() < 100)
                     {
                         Candidate c{};
                         c.addr = r.guest + uint32_t(off) + 8;   // its width
                         c.v[0] = 2;
                         views.push_back(c);
+                    }
+                    // Gamebryo view frustums (NiFrustum): left, right, top, bottom (tangents
+                    // at distance 1: left = -right, bottom = -top), near, far.
+                    {
+                        float l = BeFloat(d + off), rr = BeFloat(d + off + 4), t = BeFloat(d + off + 8),
+                              b = BeFloat(d + off + 12), n = BeFloat(d + off + 16), f = BeFloat(d + off + 20);
+                        if (l < 0 && rr == -l && t > 0 && b == -t && rr > 0.05f && rr < 5.0f && t > 0.05f && t < 5.0f &&
+                            n > 0 && f > n && std::isfinite(f) && frustums.size() < 200)
+                        {
+                            Candidate c{};
+                            c.addr = r.guest + uint32_t(off);
+                            c.v[0] = rr;
+                            c.v[1] = t;
+                            c.v[2] = n;
+                            c.v[3] = f;
+                            frustums.push_back(c);
+                        }
                     }
                     float m0 = BeFloat(d + off), m5 = BeFloat(d + off + 20);
                     // 2D (orthographic): scale, +-scale, w = 1, translation in one
@@ -515,10 +535,18 @@ namespace sh::camscan
             for (auto& c : views)
                 std::fprintf(report, "%08X  type %.0f\n", c.addr, c.v[0]);
             Log("Projection scan: %zu viewports", views.size());
+            std::fprintf(report, "\n# View frustums (Gamebryo): address, right, top (tangents), aspect, horizontal / vertical FOV, near, far\n");
+            for (auto& c : frustums)
+                std::fprintf(report, "%08X  r %.5f  t %.5f  aspect %.4f  hfov %.2f  vfov %.2f  near %.3f  far %.1f\n", c.addr, c.v[0],
+                             c.v[1], c.v[0] / c.v[1], 2 * std::atan(c.v[0]) * kDeg, 2 * std::atan(c.v[1]) * kDeg, c.v[2], c.v[3]);
+            Log("Projection scan: %zu view frustums", frustums.size());
             // Watch the viewports, the first wide perspective ones and the 2D ones.
             std::vector<Candidate> wide = views;
             for (auto& c : found)
                 if (c.v[1] / c.v[0] > 1.2f && wide.size() < views.size() + 40)
+                    wide.push_back(c);
+            for (auto& c : frustums)
+                if (c.v[0] / c.v[1] > 1.2f && wide.size() < views.size() + 80)
                     wide.push_back(c);
             found = wide;
             (void)ortho;   // world transforms, not the HUD (first widescreen test)
