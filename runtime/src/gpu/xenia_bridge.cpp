@@ -13,7 +13,11 @@
 #include "game.h"
 #include "options.h"
 #if GAME_SH
-namespace sh { uint32_t GuestVideoWidth(); }   // kernel/misc.cpp
+namespace sh
+{
+    uint32_t GuestVideoWidth();                                // kernel/misc.cpp
+    bool FrontBufferSize(uint32_t& width, uint32_t& height);   // kernel/gpu.cpp
+}
 #endif
 #include "os.h"
 #include "input.h"
@@ -2354,7 +2358,20 @@ namespace sh::renderer
 #else
         constexpr bool gameplay = true;
 #endif
-#if XE_PLATFORM_WIN32
+#if GAME_SH
+        // Splatterhouse: the shape of the frame the game drew (its 1024x576 is
+        // 16:9; wider when it takes up the wider video mode of the widescreen
+        // option) - never a 16:9 frame stretched.
+        (void)gameplay;
+        {
+            uint32_t fw, fh;
+            if (sh::FrontBufferSize(fw, fh) && fw * 9 > fh * 16)
+            {
+                w = fw;
+                h = fh;
+            }
+        }
+#elif XE_PLATFORM_WIN32
         if (gameplay && sh::options::Widescreen() && s_window && s_window->window)
         {
             uint32_t ww = s_window->window->GetActualPhysicalWidth(), wh = s_window->window->GetActualPhysicalHeight();

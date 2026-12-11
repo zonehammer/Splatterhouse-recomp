@@ -37,13 +37,11 @@ namespace sh
             // SH_GUEST_WIDTH=<pixels>: a test width whatever the option.
             if (const char* e = std::getenv("SH_GUEST_WIDTH"))
                 w = uint32_t(std::clamp(std::atoi(e), 1280, 2880));
-            else if (options::Widescreen())
-            {
-                int x, y, dw, dh;
-                if (os::GameDisplayRect(x, y, dw, dh) && dh > 0 && double(dw) / dh > 16.0 / 9.0 + 0.01)
-                    w = uint32_t(std::min(720.0 * dw / dh, 2880.0)) & ~15u;
-            }
-            Log("Video mode: %ux720%s", w, w > 1280 ? " (wider than 16:9: the widescreen option)" : "");
+            int x = 0, y = 0, dw = 0, dh = 0;
+            bool display = os::GameDisplayRect(x, y, dw, dh) && dh > 0;
+            if (!std::getenv("SH_GUEST_WIDTH") && options::Widescreen() && display && double(dw) / dh > 16.0 / 9.0 + 0.01)
+                w = uint32_t(std::min(720.0 * dw / dh, 2880.0)) & ~15u;
+            Log("Video mode: %ux720 (display %dx%d, widescreen option %s)", w, dw, dh, options::Widescreen() ? "on" : "off");
 #endif
             return w;
         }();

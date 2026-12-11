@@ -963,3 +963,19 @@ static void NoGuide(PPCContext& ctx, const char* name)
 GUEST_IMPORT(XamShowAchievementsUI) { NoGuide(ctx, "XamShowAchievementsUI"); }
 GUEST_IMPORT(XamShowFriendsUI) { NoGuide(ctx, "XamShowFriendsUI"); }
 GUEST_IMPORT(XamShowMarketplaceUI) { NoGuide(ctx, "XamShowMarketplaceUI"); }
+
+// XamContentGetCreator(user, content_data*, BOOL* is_creator, u64* creator_xuid,
+// overlapped): every save on our drive is the signed-in player's own. (Splatterhouse
+// asks this of its existing save; the logging stub left the answer 0 and the
+// overlapped never completed: "The selected storage device is missing".)
+GUEST_IMPORT(XamContentGetCreator)
+{
+    constexpr uint64_t kXuid = 0xB13EBABEBABEBABEull;   // xam.cpp's player
+    if (Arg(ctx, 0) != 0)
+        return Ret(ctx, Finish(Arg(ctx, 4), ERROR_NO_SUCH_USER));
+    if (uint32_t isCreator = Arg(ctx, 2))
+        St32(isCreator, 1);
+    if (uint32_t xuid = Arg(ctx, 3))
+        St64(xuid, kXuid);
+    Ret(ctx, Finish(Arg(ctx, 4), ERROR_SUCCESS));
+}

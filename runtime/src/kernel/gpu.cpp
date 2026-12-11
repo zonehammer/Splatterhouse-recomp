@@ -824,6 +824,21 @@ namespace sh::fnc { void FrameTick(); }
 namespace sh::prompts { void OnFrame(); }
 #endif
 
+namespace
+{
+    std::atomic<uint64_t> s_frontSize{ 0 };   // the last VdSwap's front buffer: width << 32 | height
+}
+namespace sh
+{
+    bool FrontBufferSize(uint32_t& width, uint32_t& height)
+    {
+        uint64_t v = s_frontSize.load(std::memory_order_relaxed);
+        width = uint32_t(v >> 32);
+        height = uint32_t(v);
+        return width && height;
+    }
+}
+
 static void NotePerformance()
 {
 #if GAME_FR || GAME_SH
@@ -1020,6 +1035,8 @@ GUEST_IMPORT(VdSwap)
         for (; o < buffer + 64 * 4; o += 4)
             St32(o, 0x80000000);    // type-2 no-op
     }
+    if (width && height)
+        s_frontSize.store((uint64_t(width) << 32) | height, std::memory_order_relaxed);
     uint64_t n = ++s_swaps;
     TraceEvent('S', uint32_t(n));
     NotePerformance();
