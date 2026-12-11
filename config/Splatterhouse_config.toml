@@ -1,0 +1,115 @@
+# XenonRecomp config for Splatterhouse (2010) (Xbox 360, TitleID 4E4D07F0, media ID 6668E457,
+# XEX version 3; tested disc: Splatterhouse (USA, Europe) (En,Fr,De,Es,It)).
+# Paths are relative to this file. Build the `recompile` target to run it.
+#
+# Much of this file comes from mattfj10/splatterhouse-PC (MIT, Copyright (c) 2026 mattfj10),
+# which recompiles the same executable (same title ID, media ID and XEX version):
+# the register helper addresses, the function extents and the jump-table work.
+[main]
+file_path = "../game/extracted/default.xex"
+out_directory_path = "../generated/ppc"
+switch_table_file_path = "Splatterhouse_switch_tables.toml"
+
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+
+# Register save/restore helpers. This executable has only the out-of-line GPR helpers;
+# the FPR and VMX saves are inlined into each function by the compiler, so giving fpr/vmx
+# addresses would match inlined copies inside real functions and break their boundaries
+# (splatterhouse-PC, tools/find_savereg.py). To be re-checked with tools/find_helpers.py.
+restgprlr_14_address = 0x829B5610
+savegprlr_14_address = 0x829B55C0
+
+# CRT setjmp/longjmp: not located yet (phase 3, tools/find_helpers.py).
+# setjmp_address  = 0x0
+# longjmp_address = 0x0
+
+# Skip inter-function padding (all-zero words) as non-code.
+invalid_instructions = [
+    { data = 0x00000000, size = 4 },
+]
+
+# Explicit function extents where the analyser gets the bounds wrong.
+# From splatterhouse-PC's recomp/splatterhouse.toml, where each one is explained:
+#  - 0x82DC7598: a bdz-chain switch dispatcher whose targets were split off as functions.
+#  - 0x82B415C0: a bctr jump-table dispatcher split into stubs (wrong per-class offset,
+#    corrupted tree, boot hang).
+#  - 0x829B5BA0: the game's memset. XenonAnalyse treats `bdzlr` as an unconditional return
+#    and cut it short, so memsets left their last 1-2 bytes unwritten.
+#  - 64 switch dispatchers whose case bodies were carved into separate stub functions
+#    (their docs/jumptable-audit.md, sections 4-5).
+functions = [
+    { address = 0x82DC7598, size = 0x30 },
+    { address = 0x82B415C0, size = 0x80 },
+    { address = 0x829B5BA0, size = 0xA0 },
+    { address = 0x822CF6E0, size = 0xC0 },
+    { address = 0x822D5008, size = 0x1E0 },
+    { address = 0x822D5C20, size = 0x150 },
+    { address = 0x822D6CF0, size = 0x148 },
+    { address = 0x8234B8A0, size = 0x150 },
+    { address = 0x8234B9F0, size = 0x248 },
+    { address = 0x8234BC38, size = 0x130 },
+    { address = 0x82352638, size = 0xD8 },
+    { address = 0x82352710, size = 0x90 },
+    { address = 0x82358FE8, size = 0x2F0 },
+    { address = 0x8236AB90, size = 0xE0 },
+    { address = 0x8236AC78, size = 0x168 },
+    { address = 0x8236D728, size = 0x248 },
+    { address = 0x8236D970, size = 0x1A0 },
+    { address = 0x8236FCC8, size = 0x258 },
+    { address = 0x8236FF20, size = 0x1A0 },
+    { address = 0x82389A08, size = 0x248 },
+    { address = 0x823B8FA8, size = 0x258 },
+    { address = 0x823B9200, size = 0x1A0 },
+    { address = 0x823B93D0, size = 0x248 },
+    { address = 0x823B9618, size = 0x1A0 },
+    { address = 0x823B97E8, size = 0xE0 },
+    { address = 0x823B98D0, size = 0x168 },
+    { address = 0x824B2BB8, size = 0x3FD8 },
+    { address = 0x824C58D8, size = 0x330 },
+    { address = 0x824DF5A0, size = 0x148 },
+    { address = 0x824E1FB8, size = 0x3B8 },
+    { address = 0x825A71C0, size = 0x3F8 },
+    { address = 0x825AF5A8, size = 0x2B0 },
+    { address = 0x825CB4B0, size = 0x240 },
+    { address = 0x8268AC00, size = 0x188 },
+    { address = 0x8279EE80, size = 0x8C8 },
+    { address = 0x828073A8, size = 0xFC },
+    { address = 0x82864410, size = 0xF0 },
+    { address = 0x82869A00, size = 0xE0 },
+    { address = 0x829DEEB0, size = 0xF8 },
+    { address = 0x829EEBA0, size = 0x100 },
+    { address = 0x82A4CBE8, size = 0x110 },
+    { address = 0x82A6A008, size = 0x118 },
+    { address = 0x82C3E860, size = 0x68 },
+    { address = 0x82C3E8C8, size = 0x68 },
+    { address = 0x82C3E930, size = 0x60 },
+    { address = 0x82C3E990, size = 0x198 },
+    { address = 0x82C3EB28, size = 0x170 },
+    { address = 0x82CBBC98, size = 0x1A0 },
+    { address = 0x82D33380, size = 0xCC },
+    { address = 0x82DD18C8, size = 0x188 },
+    { address = 0x82DE5BF0, size = 0x170 },
+    { address = 0x82DF5398, size = 0xC8 },
+    { address = 0x82E08D78, size = 0x90 },
+    { address = 0x82E12340, size = 0x620 },
+    { address = 0x82E129F0, size = 0x160 },
+    { address = 0x82E13000, size = 0x248 },
+    { address = 0x82E139F8, size = 0x1B0 },
+    { address = 0x82E13BB8, size = 0x190 },
+    { address = 0x82E146D8, size = 0x120 },
+    { address = 0x82E16648, size = 0xE8 },
+    { address = 0x82E16818, size = 0x6C },
+    { address = 0x82E2B0A8, size = 0x1D8 },
+    { address = 0x82E41508, size = 0x208 },
+    { address = 0x82E41888, size = 0x178 },
+    { address = 0x82E41A00, size = 0x170 },
+    { address = 0x82E4A630, size = 0x1F0 },
+    { address = 0x82E4BD28, size = 0x378 },
+]

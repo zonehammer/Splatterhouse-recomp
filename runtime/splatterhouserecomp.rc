@@ -1,0 +1,7 @@
+// SplatterhouseRecomp.exe's icon; Xenia's window class loads MAINICON.
+MAINICON ICON "../launcher/game.ico"
+
+// Version info (Properties > Details).
+#define SH_VI_DESCRIPTION "Splatterhouse Recompiled"
+#define SH_VI_FILENAME    "SplatterhouseRecomp.exe"
+#include "../launcher/versioninfo.rc"

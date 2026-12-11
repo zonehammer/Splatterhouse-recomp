@@ -1,0 +1,136 @@
+# From mattfj10/splatterhouse-PC (MIT, Copyright (c) 2026 mattfj10), recomp/switch_table_overrides.toml.
+# Paths below that mention recomp/ and tools/find_jumptables.py are config/ and tools/sh_find_jumptables.py here.
+#
+# Hand-verified corrections to the jump tables recovered by tools/find_jumptables.py.
+#
+# tools/recompile.py runs
+#   python3 tools/find_jumptables.py --overrides recomp/switch_table_overrides.toml
+# to (re)generate work/jumptables/switch_tables.toml (the file recomp/splatterhouse.toml
+# points XenonRecomp at) before recompiling. The finder only looks 24 instructions back
+# from each `bctr`, so it can (a) latch onto an unrelated compare in that window (wrong
+# index register / bound -> a 1-label table) or (b) miss a table whose bound check is
+# further up (-> no entry; XenonRecomp then emits PPC_CALL_INDIRECT_FUNC to a label in
+# the middle of a function, which the runtime cannot call).
+#
+# Semantics (all keyed by `base` = the address of the `mtctr` before the `bctr`,
+# exactly as XenonRecomp keys [[switch]] entries):
+#   [[delete]]  base            -- drop the finder's entry (it must exist).
+#   [[replace]] base/r/labels   -- overwrite the finder's entry (it must exist).
+#   [[add]]     base/r/labels   -- add an entry the finder missed (it must NOT exist).
+# The finder refuses to run if an override no longer matches its own output, if
+# `base` is not `mtctr` followed by `bctr`, if a label falls outside the code range, if
+# an entry has a key not listed here, or if `r` is not 0..31.
+#
+# Label COUNT (required on replace/add): `bound_at` = the address, or a list of the
+# addresses, of the game's own `cmplwi crF, r<r>, N` bound check(s) guarding this
+# dispatch. The finder requires each to be a cmplwi on register `r` with N == (number of
+# labels - 1), in the dispatch's own .pdata function (in a .pdata gap: the same gap and
+# within 0x1000 bytes), followed within 8 instructions by a bgt/ble on crF with nothing in
+# between that could rewrite crF or branch. That is a shape check; that the compare comes
+# first on every path is verified by hand (below). A dispatch that genuinely has no bound
+# check must instead say `unbounded = true` (none do today).
+#
+# Optional self-check fields on replace/add: `table` (table address), `elsz` (1, 2 or 4
+# bytes per entry), `codebase` (added to 1/2-byte offsets), `shift` (applied to the
+# loaded offset). When `table` is present the finder re-reads len(labels) entries from
+# work/default.exe and requires them to equal `labels` (together with `bound_at` this pins
+# both the count and the contents). `default` (the target of the bound check's
+# out-of-range branch) is informational: XenonRecomp does not use it.
+# Verified SESSION-104 (disassembly + a backward walk over the control-flow graph: on every
+# path to the dispatch, the bound check comes first and nothing writes the index register in between).
+
+# S1  sub_82C41DB0 (shader-compiler register-class table, vreginfo.cpp region).
+#   lis/addi r11=0x82146E80; mulli r10,r4,12; lwzx r11,r10,r11; mtctr r11; bctr
+#   This is NOT a switch: it tail-calls a handler from a {name,flags,handler} table at
+#   0x82146E78 (48 classes R,C,B,I,EI,...,MRSC; all 47 non-null handlers are function
+#   starts). No bound check. The finder took `cmplwi cr6,r11,0` at 0x82C41D6C (in the
+#   previous function) as a 1-entry bound, so XenonRecomp emitted switch(r11){case 0:
+#   // ERROR} and the handler was never called. With no entry, the bctr becomes
+#   PPC_CALL_INDIRECT_FUNC(ctr), which is the correct tail call.
+#   (This is a switch-table deletion, not a function pin: 0x82C41DB0 must NOT be pinned,
+#   see docs/jumptable-audit.md section 6.)
+[[delete]]
+base = 0x82C41DC4
+
+# S2  sub_82A70330 (D3DX shader-assembler region), second dispatch on the same index.
+#   0x82A707A8 lbz r9,4(r30); 0x82A707B0 cmplwi cr6,r9,0xe; bgt 0x82A70874
+#   ... 0x82A70818 slwi r0,r9,1; lhzx r0 from 0x82120D78; add codebase 0x82A704C8; mtctr
+#   The finder used `cmpwi r11,0` at 0x82A7080C (a flag test) -> r=11, 1 label. r9 is not
+#   written between the bound check and this dispatch (the first switch at 0x82A707DC
+#   dispatches on the same r9, from a byte table at 0x82120D98).
+[[replace]]
+base = 0x82A70834
+r = 9
+bound_at = 0x82A707B0
+default = 0x82A70874
+table = 0x82120D78
+elsz = 2
+codebase = 0x82A704C8
+shift = 0
+labels = [
+    0x82A7087C, 0x82A70884, 0x82A7088C, 0x82A70894, 0x82A7089C,
+    0x82A708A4, 0x82A708AC, 0x82A708B4, 0x82A708BC, 0x82A708C4,
+    0x82A708CC, 0x82A708D8, 0x82A708E0, 0x82A708E8, 0x82A708F0,
+]
+
+# S3  sub_82B48128 (GPU shader state compiler region), second dispatch on the same index.
+#   0x82B48510 rlwinm r29,r11,20,28,31; 0x82B48514 cmplwi cr6,r29,0xf; bgt 0x82B48590
+#   ... 0x82B4882C slwi r0,r29,1; lhzx r0 from 0x82136B70; add codebase 0x82B48344; mtctr
+#   The finder used `cmplwi r11,0` at 0x82B487F0 -> r=11, 1 label. r29 (non-volatile) is
+#   not written on any path from the bound check (the first switch at 0x82B4853C
+#   dispatches on the same r29).
+[[replace]]
+base = 0x82B48848
+r = 29
+bound_at = 0x82B48514
+default = 0x82B48590
+table = 0x82136B70
+elsz = 2
+codebase = 0x82B48344
+shift = 0
+labels = [
+    0x82B48850, 0x82B48850, 0x82B48344, 0x82B48850, 0x82B48850, 0x82B48850,
+    0x82B48850, 0x82B48344, 0x82B48344, 0x82B48850, 0x82B48344, 0x82B48344,
+    0x82B48850, 0x82B48850, 0x82B48850, 0x82B48850,
+]
+
+# S4  sub_82AF77F0 = zlib 1.1.x inflate() (its mode switch, 14 modes METHOD..BAD).
+#   0x82AF7824 lwz r7,0(r11); 0x82AF7830 cmplwi cr6,r7,0xd; bgt 0x82AF7B94   (entry)
+#   0x82AF7B88 lwz r7,0(r11); 0x82AF7B8C cmplwi cr6,r7,0xd; ble 0x82AF7870   (loop)
+#   0x82AF7874 slwi r0,r7,1; lhzx r0 from 0x8212D780; add codebase 0x82AF7898; mtctr
+#   Missed: the bound checks are outside the finder's 24-instruction window.
+[[add]]
+base = 0x82AF7890
+r = 7
+bound_at = [0x82AF7830, 0x82AF7B8C]   # entry, loop
+default = 0x82AF7B94
+table = 0x8212D780
+elsz = 2
+codebase = 0x82AF7898
+shift = 0
+labels = [
+    0x82AF7898, 0x82AF7920, 0x82AF7BB0, 0x82AF7C00, 0x82AF7C58, 0x82AF7CAC, 0x82AF7D0C,
+    0x82AF7998, 0x82AF7A18, 0x82AF7A68, 0x82AF7AC0, 0x82AF7B18, 0x82AF7D30, 0x82AF7D38,
+]
+
+# S5  sub_82D08298 (Havok MOPP bytecode interpreter), opcode dispatch (r11 = value - 9).
+#   0x82D08438 addi r11,r11,-9; 0x82D08444 cmplwi cr6,r11,0x18; ble 0x82D085F8   (entry)
+#   0x82D08A5C addi r11,r11,-9; 0x82D08A60 cmplwi cr6,r11,0x18; ble 0x82D085F0   (loop)
+#   0x82D085FC slwi r0,r11,2; lwzx r0 from 0x82D08610 (25 absolute u32 entries placed
+#   inline right after the bctr); mtctr
+#   Missed: the bound checks are outside the finder's 24-instruction window (VMX128 code in
+#   between). Out-of-range values fall through to 0x82D0844C.
+[[add]]
+base = 0x82D08608
+r = 11
+bound_at = [0x82D08444, 0x82D08A60]   # entry, loop
+default = 0x82D0844C
+table = 0x82D08610
+elsz = 4
+labels = [
+    0x82D08A6C, 0x82D08B44, 0x82D087E8, 0x82D0879C, 0x82D0844C,
+    0x82D0844C, 0x82D0844C, 0x82D0844C, 0x82D08C7C, 0x82D086E0,
+    0x82D08674, 0x82D0844C, 0x82D0844C, 0x82D0844C, 0x82D0844C,
+    0x82D0844C, 0x82D08954, 0x82D08698, 0x82D0844C, 0x82D0844C,
+    0x82D0844C, 0x82D0844C, 0x82D0844C, 0x82D0844C, 0x82D08920,
+]

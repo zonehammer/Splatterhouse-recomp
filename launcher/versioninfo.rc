@@ -1,0 +1,37 @@
+// Version-info block shared by SplatterhouseRecomp.exe, SplatterhouseLauncher.exe and SplatterhouseSetup.exe.
+// Windows shows it under Properties > Details, and antivirus heuristics trust an exe with
+// one more than an anonymous one. Include it from a .rc after defining:
+//   SH_VI_DESCRIPTION  "..."   (FileDescription)
+//   SH_VI_FILENAME     "..."   (OriginalFilename / InternalName)
+// sh_version_rc.h (written by CMake from VERSION) supplies the numbers.
+#include <winver.h>
+#include "sh_version_rc.h"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    SH_VER_MAJOR, SH_VER_MINOR, SH_VER_PATCH, 0
+ PRODUCTVERSION SH_VER_MAJOR, SH_VER_MINOR, SH_VER_PATCH, 0
+ FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+ FILEFLAGS      0
+ FILEOS         VOS_NT_WINDOWS32
+ FILETYPE       VFT_APP
+ FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080904B0"
+        BEGIN
+            VALUE "CompanyName",      "zonehammer"
+            VALUE "FileDescription",  SH_VI_DESCRIPTION
+            VALUE "FileVersion",      SH_VER_STRING
+            VALUE "InternalName",     SH_VI_FILENAME
+            VALUE "LegalCopyright",   "Splatterhouse Recompiled project (MIT). Splatterhouse is a trademark of its owners."
+            VALUE "OriginalFilename", SH_VI_FILENAME
+            VALUE "ProductName",      "Splatterhouse Recompiled"
+            VALUE "ProductVersion",   SH_VER_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0809, 1200
+    END
+END

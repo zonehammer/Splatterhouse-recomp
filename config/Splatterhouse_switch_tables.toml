@@ -1,0 +1,7 @@
+# Jump tables (switch statements) for XenonRecomp. Not generated yet: phase 3.
+#
+# XenonAnalyse finds none of Splatterhouse's tables (its compiler reorders the
+# addi/rlwinm pair and puts nops in between), so this file will come from
+# tools/sh_find_jumptables.py (from splatterhouse-PC, 372 tables) with the
+# hand-checked corrections in config/Splatterhouse_switch_overrides.toml, then
+# cross-checked with tools/find_jump_tables.py and tools/find_inline_tables.py.
