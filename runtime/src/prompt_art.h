@@ -917,6 +917,88 @@ namespace sh::prompt_art
 
     // Paint over the lettering (pixels much darker than a light shape, or much
     // lighter than a dark one) with the shape around it, then draw the label.
+    // Splatterhouse's stick icons: a picture with a short white caption ("LS")
+    // drawn on its dark base in the bottom quarter. The caption is painted over
+    // with the base around it and the new label written in its place, in white.
+    inline bool RecaptionWhite(Rgba* px, int w, int h, const Label& label)
+    {
+        auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };
+        int top = h * 72 / 100;
+        std::vector<uint8_t> mask(size_t(w) * h, 0);
+        int x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+        for (int y = top; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (px[y * w + x].a >= 200 && lum(px[y * w + x]) > 185)
+                {
+                    mask[y * w + x] = 1;
+                    x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+                    n++;
+                }
+        if (n < 6)
+            return false;
+        // The letters' soft edges: anything lighter than the dark base next to them.
+        for (int y = std::max(top - 1, 0); y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (!mask[y * w + x] && px[y * w + x].a >= 128 && lum(px[y * w + x]) > 80)
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx] == 1)
+                                mask[y * w + x] = 2;
+                        }
+        // Paint over from the outside in with the average of the unmasked neighbours.
+        for (int pass = 0; pass < 32; pass++)
+        {
+            bool left = false;
+            std::vector<uint8_t> next = mask;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (!mask[y * w + x])
+                        continue;
+                    int k = 0, r = 0, g = 0, b = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx < 0 || yy < 0 || xx >= w || yy >= h || mask[yy * w + xx] || px[yy * w + xx].a < 128)
+                                continue;
+                            r += px[yy * w + xx].r; g += px[yy * w + xx].g; b += px[yy * w + xx].b; k++;
+                        }
+                    if (!k)
+                    {
+                        left = true;
+                        continue;
+                    }
+                    px[y * w + x].r = uint8_t(r / k); px[y * w + x].g = uint8_t(g / k); px[y * w + x].b = uint8_t(b / k);
+                    next[y * w + x] = 0;
+                }
+            mask.swap(next);
+            if (!left)
+                break;
+        }
+        // The new caption, white, in the old one's box (a little wider for long labels).
+        std::vector<Seg> segs;
+        std::vector<Box> fills;
+        float width = 1.5f;
+        float cx = (x0 + x1 + 1) * 0.5f, cy = (y0 + y1 + 1) * 0.5f;
+        float bh = float(y1 - y0 + 1) * 1.15f, bw = std::max(float(x1 - x0 + 1) * 1.3f, bh * 1.6f);
+        LabelStrokes(label, cx, cy, std::min(bw, float(w) * 0.8f), bh, segs, fills, width);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float c = Coverage(float(x), float(y), segs, width, cx, cy, 0, &fills);
+                if (c <= 0 || px[y * w + x].a < 128)
+                    continue;
+                Rgba& p = px[y * w + x];
+                p.r = uint8_t(p.r + (245 - p.r) * c);
+                p.g = uint8_t(p.g + (245 - p.g) * c);
+                p.b = uint8_t(p.b + (245 - p.b) * c);
+            }
+        return true;
+    }
+
     inline bool Relabel(Rgba* px, int w, int h, const Label& label)
     {
         auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };
