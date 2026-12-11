@@ -180,7 +180,7 @@ namespace sh::options
             std::fprintf(f, "god_mode = %d\n", s_godMode.load());
             std::fprintf(f, "infinite_ammo = %d\n", s_infiniteAmmo.load());
 #if GAME_SH
-            std::fprintf(f, "# field_of_view: the camera's field of view in percent of the game's own, 75-150 (100 = as the game has it)\n");
+            std::fprintf(f, "# field_of_view: the camera's field of view in percent of the game's own, 50-250 (100 = as the game has it)\n");
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
 #elif GAME_FR
             std::fprintf(f, "# field_of_view: horizontal field of view in degrees, 50-110 (52 = the game's own)\n");
@@ -418,7 +418,7 @@ namespace sh::options
                 else if (!std::strcmp(key, "god_mode")) s_godMode = value != 0;
                 else if (!std::strcmp(key, "infinite_ammo")) s_infiniteAmmo = value != 0;
 #if GAME_SH
-                else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 75, 150);
+                else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 250);
 #elif GAME_FR
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 110);
 #else
@@ -693,7 +693,7 @@ namespace sh::options
     bool Effects30() { return s_effects30.load(std::memory_order_relaxed) != 0; }
     void SetEffects30(bool v) { s_effects30 = v; Save(); }
     int CameraFov() { return s_cameraFov.load(std::memory_order_relaxed); }
-    void SetCameraFov(int v) { s_cameraFov = GAME_SH ? Clamp(v, 75, 150) : Clamp(v, 50, 110); Save(); }
+    void SetCameraFov(int v) { s_cameraFov = GAME_SH ? Clamp(v, 50, 250) : Clamp(v, 50, 110); Save(); }
     bool GpuWait() { return s_gpuWait.load(std::memory_order_relaxed) != 0; }
     void SetGpuWait(bool v) { s_gpuWait = v; Save(); }
     bool Rov() { return s_rov.load(std::memory_order_relaxed) != 0; }

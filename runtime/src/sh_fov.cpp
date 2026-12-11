@@ -1,4 +1,4 @@
-// Splatterhouse: field of view (field_of_view option, percent of the game's own).
+// Splatterhouse: field of view (field_of_view option, 50-250 percent of the game's own).
 //
 // The game's cameras are Gamebryo NiCameras: the view frustum (left, right, top,
 // bottom as tangents at distance 1, near, far, ortho) is at camera + 288. Each
