@@ -19,16 +19,23 @@ cr_as_local = false
 non_argument_as_local = false
 non_volatile_as_local = false
 
-# Register save/restore helpers. This executable has only the out-of-line GPR helpers;
-# the FPR and VMX saves are inlined into each function by the compiler, so giving fpr/vmx
-# addresses would match inlined copies inside real functions and break their boundaries
-# (splatterhouse-PC, tools/find_savereg.py). To be re-checked with tools/find_helpers.py.
+# Register save/restore helpers (unique two-instruction matches next to each other in
+# .text, tools/find_helpers.py; all have callers: gpr 17,951 bl, fpr 1,866, vmx 54).
+# splatterhouse-PC gives only the gprlr pair, saying the fpr/vmx saves are inlined: its
+# one-instruction patterns matched inlined copies first. The out-of-line helpers exist.
 restgprlr_14_address = 0x829B5610
 savegprlr_14_address = 0x829B55C0
+restfpr_14_address   = 0x829B63BC
+savefpr_14_address   = 0x829B6370
+restvmx_14_address   = 0x829B6FD8
+savevmx_14_address   = 0x829B6D40
+restvmx_64_address   = 0x829B706C
+savevmx_64_address   = 0x829B6DD4
 
-# CRT setjmp/longjmp: not located yet (phase 3, tools/find_helpers.py).
-# setjmp_address  = 0x0
-# longjmp_address = 0x0
+# CRT setjmp/longjmp (MSVC CRT: setjmp saves f14-f31, r13-r31, v14-v31/v64-v127, lr, cr
+# to the jmp_buf; 17 and 19 callers).
+setjmp_address  = 0x829BAC80
+longjmp_address = 0x829BAF50
 
 # Skip inter-function padding (all-zero words) as non-code.
 invalid_instructions = [
@@ -44,10 +51,15 @@ invalid_instructions = [
 #    and cut it short, so memsets left their last 1-2 bytes unwritten.
 #  - 64 switch dispatchers whose case bodies were carved into separate stub functions
 #    (their docs/jumptable-audit.md, sections 4-5).
+# Plus 25 from tools/fix_switch_bounds.py (functions the analyser split, whose branches
+# crossed the split and came out as "// ERROR"; none left).
 functions = [
-    { address = 0x82DC7598, size = 0x30 },
-    { address = 0x82B415C0, size = 0x80 },
-    { address = 0x829B5BA0, size = 0xA0 },
+    { address = 0x82235FC8, size = 0x5C4 },
+    { address = 0x82237188, size = 0x850 },
+    { address = 0x8223783C, size = 0x19C },
+    { address = 0x8225C660, size = 0x7C },
+    { address = 0x822757E0, size = 0x68 },
+    { address = 0x822780D0, size = 0x15C },
     { address = 0x822CF6E0, size = 0xC0 },
     { address = 0x822D5008, size = 0x1E0 },
     { address = 0x822D5C20, size = 0x150 },
@@ -83,10 +95,28 @@ functions = [
     { address = 0x828073A8, size = 0xFC },
     { address = 0x82864410, size = 0xF0 },
     { address = 0x82869A00, size = 0xE0 },
+    { address = 0x829B5BA0, size = 0xA0 },
+    { address = 0x829C1A38, size = 0x78 },
+    { address = 0x829C9690, size = 0x184 },
+    { address = 0x829C9698, size = 0x17C },
+    { address = 0x829C98B8, size = 0x90 },
+    { address = 0x829C9A30, size = 0x284 },
+    { address = 0x829C9CC0, size = 0x128 },
+    { address = 0x829CA368, size = 0x210 },
+    { address = 0x829CA4BC, size = 0xBC },
     { address = 0x829DEEB0, size = 0xF8 },
     { address = 0x829EEBA0, size = 0x100 },
+    { address = 0x82A22E50, size = 0xF5C },
+    { address = 0x82A22E58, size = 0xF54 },
     { address = 0x82A4CBE8, size = 0x110 },
     { address = 0x82A6A008, size = 0x118 },
+    { address = 0x82B2B828, size = 0xF8 },
+    { address = 0x82B2E9C8, size = 0xDC },
+    { address = 0x82B2F388, size = 0x150 },
+    { address = 0x82B2F4E8, size = 0x150 },
+    { address = 0x82B415C0, size = 0x80 },
+    { address = 0x82B499D8, size = 0x168 },
+    { address = 0x82B49B04, size = 0x3C },
     { address = 0x82C3E860, size = 0x68 },
     { address = 0x82C3E8C8, size = 0x68 },
     { address = 0x82C3E930, size = 0x60 },
@@ -94,6 +124,7 @@ functions = [
     { address = 0x82C3EB28, size = 0x170 },
     { address = 0x82CBBC98, size = 0x1A0 },
     { address = 0x82D33380, size = 0xCC },
+    { address = 0x82DC7598, size = 0x30 },
     { address = 0x82DD18C8, size = 0x188 },
     { address = 0x82DE5BF0, size = 0x170 },
     { address = 0x82DF5398, size = 0xC8 },
@@ -112,4 +143,5 @@ functions = [
     { address = 0x82E41A00, size = 0x170 },
     { address = 0x82E4A630, size = 0x1F0 },
     { address = 0x82E4BD28, size = 0x378 },
+
 ]

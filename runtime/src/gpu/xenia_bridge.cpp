@@ -509,7 +509,7 @@ namespace
                              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                  ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
                                  ImGuiWindowFlags_NoNav);
-                ImGui::TextColored(ImVec4(1.0f, 0.47f, 0.1f, 1.0f), "%.0f FPS", fps_);   // lava, as the launcher
+                ImGui::TextColored(ImVec4(0.92f, 0.16f, 0.13f, 1.0f), "%.0f FPS", fps_);   // blood, as the launcher
                 ImGui::End();
             }
 
@@ -566,8 +566,8 @@ namespace
             float alpha = float(std::min({ t / 0.3, (kPopupSeconds - t) / 0.5, 1.0 }));
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8 * scale);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * scale);   // a lava edge (as the launcher)
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 0.42f, 0.07f, 0.9f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2 * scale);   // a blood edge (as the launcher)
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.72f, 0.06f, 0.06f, 0.9f));
             ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, 24 * scale), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
             ImGui::SetNextWindowBgAlpha(0.85f);
             ImGui::Begin("##achievement", nullptr,
@@ -861,17 +861,17 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
             ImVec4* c = st.Colors;
-            // The launcher's palette (launcher/theme.h): warm charcoal stone and lava.
+            // The launcher's palette (launcher/theme.h): cracked black stone and blood.
             auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-            const ImVec4 bg = rgb(20, 18, 17, 0.97f), panel = rgb(38, 34, 31), panelHi = rgb(54, 46, 41),
-                         accent = rgb(232, 88, 12), accentHi = rgb(255, 150, 52), text = rgb(234, 226, 218),
-                         dim = rgb(156, 144, 132);
+            const ImVec4 bg = rgb(13, 11, 11, 0.96f), panel = rgb(36, 27, 27), panelHi = rgb(60, 34, 34),
+                         accent = rgb(170, 14, 14), accentHi = rgb(232, 46, 38), text = rgb(236, 228, 224),
+                         dim = rgb(150, 134, 132);
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = rgb(28, 25, 23, 0.98f);
-            c[ImGuiCol_Border] = rgb(66, 56, 50, 0.9f);
+            c[ImGuiCol_PopupBg] = rgb(22, 16, 16, 0.98f);
+            c[ImGuiCol_Border] = rgb(90, 28, 28, 0.9f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
             c[ImGuiCol_FrameBgActive] = panelHi;
@@ -887,7 +887,7 @@ namespace
             c[ImGuiCol_Header] = panel;
             c[ImGuiCol_HeaderHovered] = panelHi;
             c[ImGuiCol_HeaderActive] = accent;
-            c[ImGuiCol_Separator] = rgb(66, 56, 50);
+            c[ImGuiCol_Separator] = rgb(78, 34, 34);
             c[ImGuiCol_Tab] = ImVec4(0, 0, 0, 0);
             c[ImGuiCol_TabHovered] = panelHi;
             c[ImGuiCol_TabActive] = accent;
@@ -959,7 +959,7 @@ namespace
             ImGui::TableNextColumn();
             ImGui::TableNextColumn();
             ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(ImVec4(1.0f, 0.66f, 0.3f, 1.0f), "%s", text);   // amber (launcher lava, lighter)
+            ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.5f, 1.0f), "%s", text);   // pale blood (the launcher red, lighter)
             ImGui::PopTextWrapPos();
         }
 
@@ -1476,11 +1476,29 @@ namespace
                 return;
             }
             {
-                // Header: the title in bold lava, the version beside it, a close
-                // button, and a lava rule under it (as the launcher's banner edge).
+                // Header: the title in bold blood red with drips running off it, the
+                // version beside it, a close button, and a blood rule under it (as
+                // the launcher's banner edge).
                 ImGui::PushFont(s_fontBold ? s_fontBold : ImGui::GetFont());
                 ImGui::SetWindowFontScale(1.3f);
-                ImGui::TextColored(ImVec4(1.0f, 0.47f, 0.1f, 1.0f), "SPLATTERHOUSE");
+                ImGui::TextColored(ImVec4(0.80f, 0.06f, 0.06f, 1.0f), "SPLATTERHOUSE");
+                {
+                    // Drips: fixed spots under the letters, each a thin run with a drop.
+                    ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+                    ImDrawList* dl = ImGui::GetWindowDrawList();
+                    static const float kAt[] = { 0.05f, 0.17f, 0.31f, 0.46f, 0.58f, 0.74f, 0.9f };
+                    static const float kLen[] = { 0.55f, 0.3f, 0.75f, 0.4f, 0.62f, 0.28f, 0.5f };
+                    float textH = hi.y - lo.y;
+                    for (size_t i = 0; i < sizeof(kAt) / sizeof(kAt[0]); i++)
+                    {
+                        float x = lo.x + (hi.x - lo.x) * kAt[i], y0 = hi.y - textH * 0.18f;
+                        float y1 = y0 + textH * kLen[i];
+                        dl->AddRectFilledMultiColor(ImVec2(x - 1.2f * scale, y0), ImVec2(x + 1.2f * scale, y1),
+                                                    IM_COL32(204, 16, 16, 255), IM_COL32(204, 16, 16, 255),
+                                                    IM_COL32(120, 4, 4, 255), IM_COL32(120, 4, 4, 255));
+                        dl->AddCircleFilled(ImVec2(x, y1), 2.3f * scale, IM_COL32(150, 6, 6, 255));
+                    }
+                }
                 ImGui::SameLine(0, em * 0.4f);
                 ImGui::TextColored(ImVec4(0.92f, 0.89f, 0.85f, 1.0f), "RECOMPILED");
                 ImGui::SetWindowFontScale(1.0f);
@@ -1497,8 +1515,8 @@ namespace
                 ImVec2 a = ImGui::GetCursorScreenPos();
                 float w = ImGui::GetContentRegionAvail().x;
                 ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddRectFilledMultiColor(a, ImVec2(a.x + w, a.y + 2 * scale), IM_COL32(255, 108, 18, 255),
-                                            IM_COL32(168, 38, 4, 40), IM_COL32(168, 38, 4, 40), IM_COL32(255, 108, 18, 255));
+                dl->AddRectFilledMultiColor(a, ImVec2(a.x + w, a.y + 2 * scale), IM_COL32(204, 16, 16, 255),
+                                            IM_COL32(96, 4, 4, 40), IM_COL32(96, 4, 4, 40), IM_COL32(204, 16, 16, 255));
                 ImGui::Dummy(ImVec2(w, 4 * scale));
             }
             if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyResizeDown))
@@ -1525,8 +1543,8 @@ namespace
             ImGui::TextDisabled("Saved automatically  \xC2\xB7  F1 closes");
             float quitWidth = ImGui::CalcTextSize("Quit to desktop").x + ImGui::GetStyle().FramePadding.x * 2;
             ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - quitWidth);
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.66f, 0.15f, 0.02f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.91f, 0.27f, 0.03f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.50f, 0.03f, 0.03f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.08f, 0.07f, 1.0f));
             if (ImGui::Button("Quit to desktop"))
                 ImGui::OpenPopup("Quit Splatterhouse?");
             ImGui::PopStyleColor(2);
