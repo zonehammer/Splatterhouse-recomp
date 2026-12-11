@@ -551,6 +551,7 @@ namespace
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
         s_ini.Set("widescreen", Checked(kWidescreen));
+        s_ini.Set("field_of_view", Pos(kFov));
         s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
@@ -1451,11 +1452,13 @@ namespace
         Check(kInvertY, L"Invert Y", 230, 204, ini.Get("mouse_invert_y", 0) != 0, 100);
         Label(L"Mouse sensitivity", 22, 234);
         Slider(kSensitivity, kSensitivityValue, 136, 232, 150, 1, 200, ini.Get("mouse_sensitivity", 50), L"");
-        Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 100);
+        Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 90);
         Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 260, 110, 26, kKeyboard);
-        // Splatterhouse sizes its picture from the video mode: wider screens get a
-        // wider view (the game is told the screen's shape at startup).
-        Check(kWidescreen, L"Fill wider screens (21:9, 32:9)", 22, 294, ini.Get("widescreen", 0) != 0, 300);
+        Label(L"Field of view", 22, 294);
+        Slider(kFov, kFovValue, 136, 292, 150, 75, 150, clampIni("field_of_view", 100, 75, 150), L"%");
+        // Ultrawide: Splatterhouse sizes its picture from the video mode, so wider
+        // screens get a wider view (the game is told the screen's shape at startup).
+        Check(kWidescreen, L"Ultrawide", 116, 264, ini.Get("widescreen", 0) != 0, 94);
         Label(L"Button prompts", 22, 324);
         Combo(kPrompts, 136, 322, 190, { L"Automatic (your device)", L"Xbox", L"PlayStation", L"Keyboard / mouse" },
               clampIni("button_prompts", 0, 0, 3));
@@ -1501,6 +1504,7 @@ namespace
         case WM_HSCROLL:
             if (HWND(lp) == Item(kSharpness)) UpdateValueLabel(kSharpness, kSharpnessValue, L"%");
             else if (HWND(lp) == Item(kSensitivity)) UpdateValueLabel(kSensitivity, kSensitivityValue, L"");
+            else if (HWND(lp) == Item(kFov)) UpdateValueLabel(kFov, kFovValue, L"%");
             else if (HWND(lp) == Item(kBrightness)) UpdateValueLabel(kBrightness, kBrightnessValue, L"");
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
             else if (HWND(lp) == Item(kGamma)) UpdateValueLabel(kGamma, kGammaValue, L"%");
