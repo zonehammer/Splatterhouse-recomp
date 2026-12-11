@@ -1191,7 +1191,7 @@ namespace
             }
             {
                 int speed = sh::options::CameraSpeed(), pick = speed;
-                Row("Camera speed", "How fast the right stick turns the camera, in percent of the game's own (100%).");
+                Row("Camera speed", "How fast the right stick turns the camera left and right, in percent of the game's own (100%). Up and down is unchanged.");
                 ImGui::SliderInt("##camspeed", &pick, 50, 600, "%d%%");
                 if (pick != speed)
                     sh::options::SetCameraSpeed(pick);
