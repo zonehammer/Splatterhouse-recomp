@@ -17,6 +17,9 @@
 #include <mutex>
 #include <string>
 
+#if GAME_SH
+namespace sh::game { void ApplyFrameRate(); }
+#endif
 namespace sh::options
 {
     namespace
@@ -119,8 +122,16 @@ namespace sh::options
             // Above 60 the guest's vblank runs faster too (one present per vblank,
             // ShPresentIntervalHook).
             renderer::SetVsyncRate(fps > 60 ? uint32_t(fps) : 60u);
+#elif GAME_SH
+            // Splatterhouse presents every second vblank at its own 30; above that
+            // sh_fps.cpp makes it present on every vblank and step its world by
+            // 1/fps, so the vblank rate is the frame rate.
+            // SH_VBLANK_60=1 keeps the guest vblank at 60 whatever the frame rate (a test).
+            static const bool vblank60 = std::getenv("SH_VBLANK_60") != nullptr;
+            renderer::SetVsyncRate(fps > 30 && !vblank60 ? uint32_t(fps) : 60u);
+            sh::game::ApplyFrameRate();
 #elif GAME_DS
-            // Fracture presents on every vblank, as fast as it can draw (about
+            // Dark Sector presents on every vblank, as fast as it can draw (about
             // 30 FPS on the console; 60 on a PC with 60 Hz vblanks), and times its
             // world from the clock. The vblank rate is the cap: 30 by default.
             renderer::SetVsyncRate(uint32_t(fps));

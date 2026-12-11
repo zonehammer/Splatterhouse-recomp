@@ -822,6 +822,8 @@ GUEST_IMPORT(NtQueryInformationFile)
         written = 0x38;
         break;
     case 26: // FileXctdCompressionInformation: unsupported on the console's own discs too (Xenia)
+    case 27: // Splatterhouse asks this of every file it opens; only when it fails does the game
+             // look for the XCompress magic itself (sub_829F5600), so it must fail, quietly.
         return Ret(ctx, STATUS_INVALID_PARAMETER);
     default:
         Log("NtQueryInformationFile: unsupported class %u on \"%s\"", cls, f->guestPath.c_str());
