@@ -75,9 +75,11 @@ namespace sh::renderer_host
                           uint32_t endian, uint32_t pitch, uint32_t mipPhys, uint8_t* mipData, uint32_t mipSize,
                           uint32_t baseSize)
     {
-#if GAME_FR
-        // Fracture's button icons (matched by content, redrawn for the input device).
+#if GAME_FR || GAME_SH
+        // The button icons (matched by content, redrawn for the input device).
         sh::prompts::ShTextureSeen(phys, data, format, w, h, tiled, endian, pitch);
+#endif
+#if GAME_FR
         // Jet Brody's armour colours (matched by content).
         sh::outfit::TextureSeen(phys, data, format, baseSize, endian, mipPhys, mipData, mipSize);
 #endif

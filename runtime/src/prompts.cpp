@@ -474,7 +474,13 @@ namespace sh::prompts
 // The original is kept, so the art follows the input device: no controller ->
 // keyboard / mouse, a PlayStation controller -> PlayStation, else Xbox; checked
 // twice a second (OnFrame), and the textures are looked at again when it changes.
-#if GAME_FR
+//
+// Splatterhouse works the same way: its HUD and menu button icons are small
+// textures of the Scaleform movies (data\swf\globalui\xbox360\*.dds, XCTD
+// compressed on the disc, so they're recognised in memory rather than in the
+// files). Until its table below is filled, every small texture a draw reads is
+// saved once to texscan\ (SH_PROMPT_SCAN=0 turns that off) to find them.
+#if GAME_FR || GAME_SH
 #include "gpu/renderer.h"
 namespace
 {
@@ -505,7 +511,9 @@ namespace
 
     Symbol KnownIcon(uint64_t hash, uint32_t w, uint32_t h)
     {
-        static const struct { uint64_t hash; uint32_t w, h; Symbol sym; } kIcons[] = {
+        struct Known { uint64_t hash; uint32_t w, h; Symbol sym; };
+#if GAME_FR
+        static const Known kIcons[] = {
             { 0x9c6bfbd938503ef6ull, 48, 48, Symbol::R2 },      // RT
             { 0xb92dfd1b93d970b6ull, 48, 48, Symbol::R1 },      // RB
             { 0xf33913d5275329f6ull, 48, 48, Symbol::L2 },      // LT
@@ -515,8 +523,12 @@ namespace
             { 0x1c45e62520d5b93cull, 40, 40, Symbol::RPress },  // RS
             { 0x6e01160fcc50e6a4ull, 32, 32, Symbol::Square },  // X
         };
+#else
+        // Splatterhouse: filled in from a texscan\ run.
+        static const Known kIcons[] = { { 0, 0, 0, Symbol::None } };
+#endif
         for (auto& i : kIcons)
-            if (i.hash == hash && i.w == w && i.h == h)
+            if (i.hash && i.hash == hash && i.w == w && i.h == h)
                 return i.sym;
         return Symbol::None;
     }
@@ -568,6 +580,99 @@ namespace
     }
 }
 
+#if GAME_SH
+namespace
+{
+    // texscan\: every small texture a draw reads, once each, as a DDS file named
+    // by the hash KnownIcon matches (for DXT5, the same hash).
+    void ScanTexture(uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled, uint32_t endian, uint32_t pitch)
+    {
+        static const bool on = [] {
+            const char* e = std::getenv("SH_PROMPT_SCAN");
+            return !(e && e[0] == '0');
+        }();
+        constexpr uint32_t kDxt1 = 18, kDxt3 = 19, kDxt5 = 20, k8888 = 6;
+        if (!on || w > 128 || h > 128 || w < 8 || h < 8)
+            return;
+        unsigned bpbLog2;
+        uint32_t bw, bh;
+        const char* fourcc = nullptr;
+        if (format == kDxt1 || format == kDxt3 || format == kDxt5)
+        {
+            bpbLog2 = format == kDxt1 ? 3 : 4;
+            bw = (w + 3) / 4;
+            bh = (h + 3) / 4;
+            fourcc = format == kDxt1 ? "DXT1" : format == kDxt3 ? "DXT3" : "DXT5";
+        }
+        else if (format == k8888)
+        {
+            bpbLog2 = 2;
+            bw = w;
+            bh = h;
+        }
+        else
+            return;
+        uint32_t bpb = 1u << bpbLog2;
+        std::vector<uint8_t> lin(size_t(bw) * bh * bpb);
+        for (uint32_t y = 0; y < bh; y++)
+            for (uint32_t x = 0; x < bw; x++)
+            {
+                const uint8_t* src = data + (tiled ? Tiled2D(x, y, pitch, bpbLog2) : (y * pitch + x) * bpb);
+                uint8_t* d = &lin[(size_t(y) * bw + x) * bpb];
+                for (uint32_t i = 0; i < bpb; i += 4)
+                    for (uint32_t j = 0; j < 4 && i + j < bpb; j++)
+                    {
+                        uint32_t k = endian == 1 ? (j ^ 1) : endian == 2 ? (3 - j) : endian == 3 ? (j ^ 2) : j;
+                        d[i + j] = src[i + k];
+                    }
+            }
+        uint64_t hash = Fnv(lin.data(), lin.size());
+        static std::mutex lock;
+        static std::unordered_map<uint64_t, int> seen;
+        std::lock_guard g(lock);
+        if (seen.size() >= 5000 || !seen.emplace(hash, 1).second)
+            return;
+        std::error_code ec;
+        std::filesystem::create_directories("texscan", ec);
+        char name[96];
+        std::snprintf(name, sizeof(name), "texscan/%016llx_f%u_%ux%u.dds", (unsigned long long)hash, format, w, h);
+        FILE* f = std::fopen(name, "wb");
+        if (!f)
+            return;
+        uint8_t hdr[128] = {};
+        auto put = [&](int o, uint32_t v) { std::memcpy(hdr + o, &v, 4); };
+        std::memcpy(hdr, "DDS ", 4);
+        put(4, 124);
+        put(8, 0x1007 | (fourcc ? 0x80000 : 0x8));
+        put(12, h);
+        put(16, w);
+        put(20, fourcc ? uint32_t(lin.size()) : w * 4);
+        put(76, 32);
+        if (fourcc)
+        {
+            put(80, 4);
+            std::memcpy(hdr + 84, fourcc, 4);
+        }
+        else
+        {
+            // 8_8_8_8 after the byte swap: B G R A in memory order on the guest's ARGB.
+            put(80, 0x41);
+            put(88, 32);
+            put(92, 0x0000FF00);
+            put(96, 0x00FF0000);
+            put(100, 0xFF000000);
+            put(104, 0x000000FF);
+        }
+        put(108, 0x1000);
+        std::fwrite(hdr, 1, 128, f);
+        std::fwrite(lin.data(), 1, lin.size(), f);
+        std::fclose(f);
+        if (seen.size() <= 3 || seen.size() % 100 == 0)
+            sh::Log("Prompts: %zu small textures saved to texscan so far", seen.size());
+    }
+}
+#endif
+
 namespace sh::prompts
 {
     void ShTextureSeen(uint32_t phys, uint8_t* data, uint32_t format, uint32_t w, uint32_t h, bool tiled,
@@ -575,8 +680,14 @@ namespace sh::prompts
     {
         using namespace sh::prompt_art;
         constexpr uint32_t kDxt5 = 20;
+#if GAME_SH
+        ScanTexture(data, format, w, h, tiled, endian, pitch);
+        if (format != kDxt5 || !tiled || endian != 1 || w > 128 || h > 128 || (w & 3) || (h & 3))
+            return;
+#else
         if (format != kDxt5 || !tiled || endian != 1 || w != h || (w != 32 && w != 40 && w != 48))
             return;
+#endif
         uint32_t bw = w / 4, bh = h / 4;
         std::vector<uint8_t> lin;
         ShLinear(data, pitch, bw, bh, lin);
@@ -595,7 +706,7 @@ namespace sh::prompts
             ShIcon icon;
             icon.sym = KnownIcon(hash, w, h);
             icon.kind = ShKind::Label;
-            if (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32))
+            if (GAME_FR && (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32)))
             {
                 std::vector<Rgba> px(w * h);
                 DecodeDxt5(lin.data(), int(w), int(h), px.data());

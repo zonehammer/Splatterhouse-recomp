@@ -820,13 +820,13 @@ constexpr uint32_t kPm4XeSwap = 0x64;
 namespace sh::fnc { void FrameTick(); }
 #endif
 
-#if GAME_FR
+#if GAME_FR || GAME_SH
 namespace sh::prompts { void OnFrame(); }
 #endif
 
 static void NotePerformance()
 {
-#if GAME_FR
+#if GAME_FR || GAME_SH
     sh::prompts::OnFrame();   // button icons follow the input device
 #endif
 #if GAME_FNC
