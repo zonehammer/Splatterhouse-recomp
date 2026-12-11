@@ -73,7 +73,7 @@ PPC_FUNC(sub_8277EB10)
 {
     uint32_t group = ctx.r5.u32, axis = ctx.r6.u32;
     __imp__sub_8277EB10(ctx, base);
-    if (group != 2 || axis > 1)
+    if (group != 2 || axis != 0)   // horizontal (X) only: up/down stays as the game has it
         return;
     int32_t v = int32_t(ctx.r3.u32);
     float k = Factor(base, true);
