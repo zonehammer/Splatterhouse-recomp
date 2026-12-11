@@ -528,12 +528,28 @@ namespace
         // white caption. The face buttons (64x64 orbs) are told apart by colour.
         static const Known kIcons[] = {
             { 0xb824e771721bd228ull, 64, 64, Symbol::LPress },  // LS
+            { 0x19a9f3664a41d5b8ull, 64, 64, Symbol::R1 },      // RB (grey key, dark letters)
+            { 0x81ece8d79dcd7cdaull, 64, 64, Symbol::L1 },      // LB
         };
 #endif
         for (auto& i : kIcons)
             if (i.hash && i.hash == hash && i.w == w && i.h == h)
                 return i.sym;
         return Symbol::None;
+    }
+
+    // A new label on a lettered icon: Fracture's way, or for Splatterhouse its
+    // stick pictures' white captions and its bumpers' dark letters (bolder).
+    bool ShRelabel(Rgba* px, int w, int h, Symbol sym, const sh::prompt_art::Label& label)
+    {
+#if GAME_SH
+        if (sym == Symbol::LPress || sym == Symbol::RPress)
+            return sh::prompt_art::RecaptionWhite(px, w, h, label);
+        return sh::prompt_art::Relabel(px, w, h, label, 1.8f, 0.45f);
+#else
+        (void)sym;
+        return sh::prompt_art::Relabel(px, w, h, label);
+#endif
     }
 
     const char* PlayStationName(Symbol s)
@@ -550,35 +566,44 @@ namespace
         }
     }
 
-    void ShLinear(const uint8_t* tiled, uint32_t pitch, uint32_t bw, uint32_t bh, std::vector<uint8_t>& out)
+    // DXT5 blocks (16 bytes) of a texture in guest memory, tiled or linear, in
+    // the guest's byte order (endian 1: 8-in-16, 2: 8-in-32, 3: 16-in-32).
+    uint32_t ShBlock(uint32_t x, uint32_t y, uint32_t pitch, bool tiled)
+    {
+        return tiled ? Tiled2D(x, y, pitch, 4) : (y * pitch + x) * 16;
+    }
+    uint32_t ShSwap(uint32_t j, uint32_t endian)
+    {
+        return endian == 1 ? (j ^ 1) : endian == 2 ? (j ^ 3) : endian == 3 ? (j ^ 2) : j;
+    }
+
+    void ShLinear(const uint8_t* data, uint32_t pitch, bool tiled, uint32_t endian, uint32_t bw, uint32_t bh,
+                  std::vector<uint8_t>& out)
     {
         out.resize(size_t(bw) * bh * 16);
         for (uint32_t y = 0; y < bh; y++)
             for (uint32_t x = 0; x < bw; x++)
             {
-                const uint8_t* s = tiled + Tiled2D(x, y, pitch, 4);
+                const uint8_t* s = data + ShBlock(x, y, pitch, tiled);
                 uint8_t* d = &out[(y * bw + x) * 16];
-                for (int i = 0; i < 16; i += 2)
-                {
-                    d[i] = s[i + 1];
-                    d[i + 1] = s[i];
-                }
+                for (uint32_t i = 0; i < 16; i += 4)
+                    for (uint32_t j = 0; j < 4; j++)
+                        d[i + j] = s[i + ShSwap(j, endian)];
             }
     }
 
-    void ShStore(uint32_t phys, uint8_t* tiled, uint32_t pitch, uint32_t bw, uint32_t bh, const std::vector<uint8_t>& lin)
+    void ShStore(uint32_t phys, uint8_t* data, uint32_t pitch, bool tiled, uint32_t endian, uint32_t bw, uint32_t bh,
+                 const std::vector<uint8_t>& lin)
     {
-        sh::PrepareHostWrite(0xA0000000u + phys, pitch * ((bh + 31) & ~31u) * 16);
+        sh::PrepareHostWrite(0xA0000000u + phys, tiled ? pitch * ((bh + 31) & ~31u) * 16 : pitch * bh * 16);
         for (uint32_t y = 0; y < bh; y++)
             for (uint32_t x = 0; x < bw; x++)
             {
-                uint8_t* d = tiled + Tiled2D(x, y, pitch, 4);
+                uint8_t* d = data + ShBlock(x, y, pitch, tiled);
                 const uint8_t* s = &lin[(y * bw + x) * 16];
-                for (int i = 0; i < 16; i += 2)
-                {
-                    d[i] = s[i + 1];
-                    d[i + 1] = s[i];
-                }
+                for (uint32_t i = 0; i < 16; i += 4)
+                    for (uint32_t j = 0; j < 4; j++)
+                        d[i + ShSwap(j, endian)] = s[i + j];
             }
     }
 }
@@ -685,7 +710,7 @@ namespace sh::prompts
         constexpr uint32_t kDxt5 = 20;
 #if GAME_SH
         ScanTexture(data, format, w, h, tiled, endian, pitch);
-        if (format != kDxt5 || !tiled || endian != 1 || w > 128 || h > 128 || (w & 3) || (h & 3))
+        if (format != kDxt5 || w > 128 || h > 128 || (w & 3) || (h & 3))
             return;
 #else
         if (format != kDxt5 || !tiled || endian != 1 || w != h || (w != 32 && w != 40 && w != 48))
@@ -693,7 +718,7 @@ namespace sh::prompts
 #endif
         uint32_t bw = w / 4, bh = h / 4;
         std::vector<uint8_t> lin;
-        ShLinear(data, pitch, bw, bh, lin);
+        ShLinear(data, pitch, tiled, endian, bw, bh, lin);
         uint64_t hash = Fnv(lin.data(), lin.size());
         int art = int(WantedArt());
         std::lock_guard lock(s_frLock);
@@ -719,6 +744,12 @@ namespace sh::prompts
             }
             if (icon.sym == Symbol::None)
             {
+#if GAME_SH
+                static int s_unmatched = 0;
+                if (w == 64 && h == 64 && s_unmatched++ < 40)
+                    sh::Log("Prompts: 64x64 texture %016llx at %08X (tiled %d, endian %u) - not a button",
+                            (unsigned long long)hash, phys, int(tiled), endian);
+#endif
                 s_frIcons.erase(phys);
                 return;
             }
@@ -748,19 +779,17 @@ namespace sh::prompts
                 {
                     label.kind = Label::Kind::Text;
                     label.text = name;
-                    redrawn = GAME_SH ? sh::prompt_art::RecaptionWhite(px.data(), int(w), int(h), label)
-                                      : sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                    redrawn = ShRelabel(px.data(), int(w), int(h), icon.sym, label);
                 }
             }
             else if (haveKey)
-                redrawn = GAME_SH ? sh::prompt_art::RecaptionWhite(px.data(), int(w), int(h), label)
-                                  : sh::prompt_art::Relabel(px.data(), int(w), int(h), label);
+                redrawn = ShRelabel(px.data(), int(w), int(h), icon.sym, label);
             if (redrawn)
                 EncodeDxt5(px.data(), int(w), int(h), out.data());
         }
         uint64_t outHash = Fnv(out.data(), out.size());
         if (outHash != hash)
-            ShStore(phys, data, pitch, bw, bh, out);
+            ShStore(phys, data, pitch, tiled, endian, bw, bh, out);
         icon.written = outHash;
         icon.art = art;
         static const char* kArt[] = { "Xbox", "PlayStation", "keyboard / mouse" };
