@@ -24,9 +24,9 @@ namespace sh::keybinds
         { "move_left", "Move left", "A" },
         { "move_right", "Move right", "D" },
         { "a", "A (jump)", "SPACE" },
-        { "b", "B", "ESC" },
-        { "x", "X", "X" },
-        { "y", "Y", "Y" },
+        { "b", "B (grab)", "F, ESC" },
+        { "x", "X (light attack)", "J" },
+        { "y", "Y (heavy attack)", "K" },
         { "lb", "LB", "Q" },
         { "rb", "RB", "E" },
         { "lt", "LT", "Z" },
@@ -45,8 +45,8 @@ namespace sh::keybinds
     // Mouse buttons (splatterhouse.ini mouse_left ... mouse_forward = a controller button).
     struct MouseButton { const char* id; const char* label; const char* fallback; };
     inline constexpr MouseButton kMouseButtons[5] = {
-        { "mouse_left", "Left button", "RT" },       { "mouse_right", "Right button", "LT" },
-        { "mouse_middle", "Middle button", "RTHUMB" }, { "mouse_back", "Back side button", "LB" },
+        { "mouse_left", "Left button", "X" },        { "mouse_right", "Right button", "Y" },
+        { "mouse_middle", "Middle button", "B" }, { "mouse_back", "Back side button", "LB" },
         { "mouse_forward", "Forward side button", "RB" },
     };
     // What a mouse button can press, with how it's shown.
