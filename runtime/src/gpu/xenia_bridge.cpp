@@ -12,6 +12,9 @@
 #include "gpu/renderer.h"
 #include "game.h"
 #include "options.h"
+#if GAME_SH
+namespace sh { uint32_t GuestVideoWidth(); }   // kernel/misc.cpp
+#endif
 #include "os.h"
 #include "input.h"
 #include "achievements.h"
@@ -1145,6 +1148,15 @@ namespace
                     if (RowCheck("HUD in the middle", &hud, "Keeps the HUD and menus 16:9 in the middle of a wider screen."))
                         sh::options::SetWidescreenHud(hud);
                 }
+            }
+#endif
+#if GAME_SH
+            {
+                bool wide = sh::options::Widescreen();
+                if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view. The game is told the screen's shape when it starts."))
+                    sh::options::SetWidescreen(wide);
+                if (wide != (sh::GuestVideoWidth() > 1280))
+                    Note("Restart the game to change this.");
             }
 #endif
 #if GAME_WET

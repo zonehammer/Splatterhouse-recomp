@@ -208,8 +208,8 @@ namespace sh::options
             std::fprintf(f, "# fov: horizontal field of view in degrees at 16:9, 60-130 (90 = the game's own)\n");
             std::fprintf(f, "fov = %d\n", s_fov.load());
 #endif
-#if GAME_WET || GAME_DS || GAME_FR
-            std::fprintf(f, "# widescreen: 1 = fill wider screens and windows (21:9, 32:9) instead of 16:9 with bars\n");
+#if GAME_WET || GAME_DS || GAME_FR || GAME_SH
+            std::fprintf(f, "# widescreen: 1 = fill wider screens and windows (21:9, 32:9) instead of 16:9 with bars%s\n", GAME_SH ? "; restart" : "");
             std::fprintf(f, "widescreen = %d\n", s_widescreen.load());
 #endif
 #if GAME_WET || GAME_DS || GAME_FR
@@ -445,7 +445,7 @@ namespace sh::options
         s_outfit = 0;
         s_hair = 0;
 #endif
-#if !(GAME_DS || GAME_FR)
+#if !(GAME_DS || GAME_FR || GAME_SH)
         s_widescreen = false;
 #endif
         s_hideBorders = false;
