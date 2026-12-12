@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.1.0: playable from start to finish.** The game runs natively with:
+**1.0.2: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -34,11 +34,11 @@ nothing derived from the game is ever committed.
   picked automatically from your controller or set in the launcher.
 - Saves in `game\hdd`, with backups, and an in-game settings overlay on **F1**.
 
-**What's new in 1.1.0**
+**What's new since 1.0.0**
 
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
 - **Borderless fullscreen**, and the window remembers its size and position.
-- **Camera speed (experimental)**: separate left/right (50-1200%) and up/down (25-200%) sliders; 100% = the game's own.
+- **Camera speed (experimental)**: left/right presets (Off, Lowest 300%, Low 600%, Medium 1200%, High 2400%) and an up/down slider (25-200%).
 - **High frame rates no longer slow the game down** when the PC can't hold the target FPS.
 - The red splatterkill glow on enemies is back at high frame rates.
 - With more than one controller connected, every controller drives player 1.

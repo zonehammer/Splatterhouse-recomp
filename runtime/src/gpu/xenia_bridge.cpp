@@ -1239,11 +1239,17 @@ namespace
                     sh::options::SetCameraFov(pick);
             }
             {
-                int speed = sh::options::CameraSpeed(), pick = speed;
-                Row("Camera left/right (experimental)", "How fast the right stick turns the camera left and right, in percent of the game's own (100% = off).");
-                ImGui::SliderInt("##camspeed", &pick, 50, 1200, "%d%%");
-                if (pick != speed)
-                    sh::options::SetCameraSpeed(pick);
+                static const int kCamPresets[] = { 100, 300, 600, 1200, 2400 };
+                static const char* kCamNames[] = { "Off (normal)", "Lowest (300%)", "Low (600%)", "Medium (1200%)", "High (2400%)" };
+                int speed = sh::options::CameraSpeed(), cur = 0;
+                for (int i = 0; i < 5; i++)
+                    if (speed >= kCamPresets[i])
+                        cur = i;
+                int pick = cur;
+                Row("Camera left/right (experimental)", "How fast the right stick turns the camera left and right. Off = the game's own speed.");
+                ImGui::Combo("##camspeed", &pick, kCamNames, IM_ARRAYSIZE(kCamNames));
+                if (pick != cur)
+                    sh::options::SetCameraSpeed(kCamPresets[pick]);
             }
             {
                 int speed = sh::options::CameraSpeedVertical(), pick = speed;
