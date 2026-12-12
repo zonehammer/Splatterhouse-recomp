@@ -1513,6 +1513,7 @@ namespace
             else if (HWND(lp) == Item(kSensitivity)) UpdateValueLabel(kSensitivity, kSensitivityValue, L"");
             else if (HWND(lp) == Item(kFov)) UpdateValueLabel(kFov, kFovValue, L"%");
             else if (HWND(lp) == Item(kCameraSpeed)) UpdateValueLabel(kCameraSpeed, kCameraSpeedValue, L"%");
+            else if (HWND(lp) == Item(kCameraSpeedV)) UpdateValueLabel(kCameraSpeedV, kCameraSpeedVValue, L"%");
             else if (HWND(lp) == Item(kBrightness)) UpdateValueLabel(kBrightness, kBrightnessValue, L"");
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
             else if (HWND(lp) == Item(kGamma)) UpdateValueLabel(kGamma, kGammaValue, L"%");
