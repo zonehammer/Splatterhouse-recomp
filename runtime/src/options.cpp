@@ -183,7 +183,7 @@ namespace sh::options
 #if GAME_SH
             std::fprintf(f, "# field_of_view: the camera's field of view in percent of the game's own, 50-250 (100 = as the game has it)\n");
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
-            std::fprintf(f, "# camera_speed: right stick horizontal camera turn speed (EXPERIMENTAL) in percent of the game's own, 50-600 (100 = as the game has it)\n");
+            std::fprintf(f, "# camera_speed: right stick horizontal camera turn speed (EXPERIMENTAL) in percent of the game's own, 50-1200 (100 = as the game has it)\n");
             std::fprintf(f, "camera_speed = %d\n", s_cameraSpeed.load());
             std::fprintf(f, "# camera_speed_vertical: right stick vertical camera turn speed (EXPERIMENTAL), 25-200 (100 = as the game has it)\n");
             std::fprintf(f, "camera_speed_vertical = %d\n", s_cameraSpeedV.load());
@@ -430,7 +430,7 @@ namespace sh::options
                 else if (!std::strcmp(key, "infinite_ammo")) s_infiniteAmmo = value != 0;
 #if GAME_SH
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 250);
-                else if (!std::strcmp(key, "camera_speed")) s_cameraSpeed = Clamp(value, 50, 600);
+                else if (!std::strcmp(key, "camera_speed")) s_cameraSpeed = Clamp(value, 50, 1200);
                 else if (!std::strcmp(key, "camera_speed_vertical")) s_cameraSpeedV = Clamp(value, 25, 200);
 #elif GAME_FR
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 110);
@@ -735,7 +735,7 @@ namespace sh::options
     bool Effects30() { return s_effects30.load(std::memory_order_relaxed) != 0; }
     void SetEffects30(bool v) { s_effects30 = v; Save(); }
     int CameraSpeed() { return s_cameraSpeed.load(std::memory_order_relaxed); }
-    void SetCameraSpeed(int v) { s_cameraSpeed = Clamp(v, 50, 600); Save(); }
+    void SetCameraSpeed(int v) { s_cameraSpeed = Clamp(v, 50, 1200); Save(); }
     int CameraSpeedVertical() { return s_cameraSpeedV.load(std::memory_order_relaxed); }
     void SetCameraSpeedVertical(int v) { s_cameraSpeedV = Clamp(v, 25, 200); Save(); }
     int CameraFov() { return s_cameraFov.load(std::memory_order_relaxed); }
