@@ -91,13 +91,6 @@ xe_target(xe_fmt)
 add_library(xe_xxhash STATIC ${XE_TP}/xxhash/xxhash.c)
 xe_target(xe_xxhash)
 
-# LZX (libmspack): the runtime unpacks the game's XMemCompress files (blood colour).
-add_library(xe_mspack STATIC ${XE_TP}/mspack/lzxd.c ${XE_TP}/mspack/system.c ${XE_TP}/mspack/logging.cc)
-xe_target(xe_mspack)
-target_compile_definitions(xe_mspack PRIVATE HAVE_CONFIG_H)
-target_include_directories(xe_mspack PRIVATE ${XE_TP}/mspack)
-target_link_libraries(xe_mspack PUBLIC xe_base)
-
 add_library(xe_snappy STATIC ${XE_TP}/snappy/snappy.cc ${XE_TP}/snappy/snappy-sinksource.cc
                              ${XE_TP}/snappy/snappy-stubs-internal.cc)
 xe_target(xe_snappy)

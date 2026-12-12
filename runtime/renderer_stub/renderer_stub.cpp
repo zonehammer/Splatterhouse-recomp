@@ -30,5 +30,4 @@ namespace sh::renderer
     void NoteGameplayView() {}
     void SaveScreenshot() {}
     void RefreshOverlay() {}
-    void NoteBloodShaderFile(const std::string&) {}
 }

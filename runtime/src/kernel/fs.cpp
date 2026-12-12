@@ -11,7 +11,6 @@
 #include "../options.h"
 #include "../input.h"
 #include "../music.h"
-#include "../gpu/renderer.h"
 #include <atomic>
 #include "kernel.h"
 #include "objects.h"
@@ -503,17 +502,6 @@ namespace
                 f->video = true;
                 VideoFileOpened(r.host.filename().string());
             }
-#if GAME_SH
-            // Blood colour: the blood materials' pixel shaders (gpu/sh_blood_bridge.cpp).
-            if (ext == ".cache")
-            {
-                std::string file = r.host.filename().string();
-                for (auto& c : file)
-                    c = char(std::tolower((unsigned char)c));
-                if (file.rfind("blood", 0) == 0 && file.find("_ps_") != std::string::npos)
-                    renderer::NoteBloodShaderFile(r.host.string());
-            }
-#endif
 #if GAME_DS
             // The texture cache: keyboard prompts (ds_keyprompts.cpp) patch its button icons as they're read.
             if (ext == ".cache")
