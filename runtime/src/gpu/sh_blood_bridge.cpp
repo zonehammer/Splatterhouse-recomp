@@ -154,8 +154,7 @@ namespace
 
     void UnpackAll(const std::string& name, const std::vector<uint8_t>& file, std::vector<Variant>& keep)
     {
-        keep.push_back({ "raw", file });
-        if (file.size() < 48 || Be32(file.data()) != 0x0FF512EDu)
+                if (file.size() < 48 || Be32(file.data()) != 0x0FF512EDu)
             return;
         int tried = 0, kept = 0;
         for (size_t off = 8; off <= 40; off += 2)
@@ -178,7 +177,9 @@ namespace
                         int err = 0;
                         size_t cap = std::min<size_t>(src.size() * 24 + 0x10000, 4u << 20);
                         size_t got = Lzx(src.data(), src.size(), cap, bits, out, err);
-                        if (got < 4096 || (err != MSPACK_ERR_OK && got < src.size()))
+                        // Only decodes that came out as Gamebryo shader caches
+                        // ("NiGPUProgram..."), as the diagnostic run showed.
+                        if (got < 4096 || std::memcmp(out.data(), "NiGPUPro", 8) != 0)
                             continue;
                         char tag[96];
                         std::snprintf(tag, sizeof(tag), "off %zu%s%s window %u err %d -> %zu", off,
@@ -224,6 +225,9 @@ namespace
             be[i * 4 + 2] = uint8_t(v >> 8);
             be[i * 4 + 3] = uint8_t(v);
         }
+        // Whole-shader match first; else count 16-byte pieces found in any
+        // decode, in the GPU's byte order and swapped (the game may patch a
+        // few words at load, so a whole match can miss).
         bool blood = false;
         size_t which = 0;
         for (size_t i = 0; i < s_files.size(); i++)
@@ -233,12 +237,37 @@ namespace
                 which = i;
                 break;
             }
+        if (!blood && dwords >= 16)
+        {
+            std::vector<uint8_t> le(be.size());
+            for (size_t i = 0; i < dwords; i++)
+                for (int b = 0; b < 4; b++)
+                    le[i * 4 + b] = be[i * 4 + 3 - b];
+            size_t pieces = be.size() / 16, hitBe = 0, hitLe = 0;
+            for (size_t p = 0; p < pieces; p++)
+                for (size_t i = 0; i < s_files.size(); i++)
+                {
+                    bool a = Contains(s_files[i], be.data() + p * 16, 16);
+                    bool b = !a && Contains(s_files[i], le.data() + p * 16, 16);
+                    if (a || b)
+                    {
+                        (a ? hitBe : hitLe)++;
+                        which = i;
+                        break;
+                    }
+                }
+            static int s_partialLogged = 0;
+            if ((hitBe || hitLe) && s_partialLogged++ < 40)
+                sh::Log("Blood diag: pixel shader %016llX (%zu words): %zu/%zu pieces as is, %zu swapped",
+                        (unsigned long long)hash, dwords, hitBe, pieces, hitLe);
+            blood = (hitBe + hitLe) * 2 >= pieces;
+        }
         s_isBlood[hash] = blood;
         if (blood && s_bloodFound++ < 24)
             sh::Log("Blood colour: pixel shader %016llX (%zu words) is a blood shader, found in %s",
                     (unsigned long long)hash, dwords, s_tags[which].c_str());
         size_t n = s_isBlood.size();
-        if (n == 50 || n == 200 || n == 500 || n == 1000 || n == 2000)
+        if (n == 50 || n == 100 || n == 150 || n == 200 || n == 300 || n == 500 || n == 1000)
             sh::Log("Blood diag: %zu pixel shaders checked, %d blood, against %zu decodes", n, s_bloodFound,
                     s_files.size());
         return blood;
