@@ -53,6 +53,12 @@ namespace sh::options
     bool Effects30();
     void SetEffects30(bool v);
     // Fracture camera field of view in degrees: the game's Graphics.FOV setting (65 = its own).
+    // Splatterhouse, experimental: right stick camera turn speed per axis
+    // (percent, 100 = the game's own): horizontal 50-600, vertical 25-200.
+    int CameraSpeed();
+    void SetCameraSpeed(int v);
+    int CameraSpeedVertical();
+    void SetCameraSpeedVertical(int v);
     int CameraFov();
     void SetCameraFov(int v);
     void SetVibration(bool v);

@@ -1189,6 +1189,20 @@ namespace
                 if (pick != fov)
                     sh::options::SetCameraFov(pick);
             }
+            {
+                int speed = sh::options::CameraSpeed(), pick = speed;
+                Row("Camera left/right (experimental)", "How fast the right stick turns the camera left and right, in percent of the game's own (100% = off).");
+                ImGui::SliderInt("##camspeed", &pick, 50, 600, "%d%%");
+                if (pick != speed)
+                    sh::options::SetCameraSpeed(pick);
+            }
+            {
+                int speed = sh::options::CameraSpeedVertical(), pick = speed;
+                Row("Camera up/down (experimental)", "How fast the right stick turns the camera up and down, in percent of the game's own (100% = off).");
+                ImGui::SliderInt("##camspeedv", &pick, 25, 200, "%d%%");
+                if (pick != speed)
+                    sh::options::SetCameraSpeedVertical(pick);
+            }
 #endif
 #if GAME_DS || GAME_FR
             {
