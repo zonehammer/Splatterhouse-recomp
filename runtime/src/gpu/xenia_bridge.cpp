@@ -312,7 +312,29 @@ namespace
                 // On the chosen display (splatterhouse.ini monitor): centred there, so
                 // fullscreen (which uses the window's display) goes there too.
                 int mx, my, mw, mh;
-                if (ok && !sh::options::Monitor().empty() && sh::os::GameDisplayRect(mx, my, mw, mh))
+                bool chosen = ok && !sh::options::Monitor().empty() && sh::os::GameDisplayRect(mx, my, mw, mh);
+                int sx, sy, sw, shh;
+                if (ok && sh::options::RememberWindow() && sh::options::SavedWindow(sx, sy, sw, shh))
+                {
+                    // The last size and position, when its centre is still on a display
+                    // (and on the chosen one, if a display is chosen).
+                    POINT centre{ sx + sw / 2, sy + shh / 2 };
+                    HMONITOR on = MonitorFromPoint(centre, MONITOR_DEFAULTTONULL);
+                    MONITORINFO mi{ sizeof(mi) };
+                    bool fits = on && GetMonitorInfoW(on, &mi);
+                    if (fits && chosen)
+                        fits = mi.rcMonitor.left == mx && mi.rcMonitor.top == my;
+                    if (fits)
+                    {
+                        HWND hwnd = static_cast<xe::ui::Win32Window*>(self->window.get())->hwnd();
+                        SetWindowPos(hwnd, nullptr, sx, sy, sw, shh, SWP_NOZORDER | SWP_NOACTIVATE);
+                        chosen = false;
+                        char text[128];
+                        std::snprintf(text, sizeof(text), "Window: restored %dx%d at %d,%d", sw, shh, sx, sy);
+                        sh::renderer_host::Log(text);
+                    }
+                }
+                if (chosen)
                 {
                     HWND hwnd = static_cast<xe::ui::Win32Window*>(self->window.get())->hwnd();
                     RECT r;
@@ -352,6 +374,26 @@ namespace
                     std::this_thread::sleep_until(next);
                 if (self->window)
                     self->window->RequestPaint();
+                // About once a second: remember the window's size and position once
+                // it has stayed put (windowed only: not fullscreen, minimised or maximised).
+                static auto lastWindowCheck = std::chrono::steady_clock::now();
+                static RECT lastRect{}, savedRect{};
+                if (self->window && sh::options::RememberWindow() && now - lastWindowCheck > std::chrono::seconds(1))
+                {
+                    lastWindowCheck = now;
+                    HWND hwnd = static_cast<xe::ui::Win32Window*>(self->window.get())->hwnd();
+                    RECT rc;
+                    if (hwnd && !IsIconic(hwnd) && !IsZoomed(hwnd) && (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) &&
+                        GetWindowRect(hwnd, &rc))
+                    {
+                        if (EqualRect(&rc, &lastRect) && !EqualRect(&rc, &savedRect))
+                        {
+                            savedRect = rc;
+                            sh::options::SetSavedWindow(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
+                        }
+                        lastRect = rc;
+                    }
+                }
 #if SH_HAVE_D3D12
                 // Every 10 s: draws skipped while their shader was compiling.
                 static auto lastReport = std::chrono::steady_clock::now();
@@ -474,6 +516,8 @@ namespace
         xe::gpu::d3d12::sh_contrast = sh::options::Contrast();
         xe::gpu::d3d12::sh_gamma = sh::options::Gamma();
         xe::gpu::d3d12::sh_saturation = sh::options::Saturation();
+        xe::gpu::d3d12::sh_screen_filter = sh::options::ScreenFilter();
+        xe::gpu::d3d12::sh_screen_filter_strength = sh::options::ScreenFilterStrength();
 #endif
         if (!s_graphics)
             return;
@@ -1126,12 +1170,17 @@ namespace
             if (!BeginRows("display"))
                 return;
             bool fullscreen = s_window && s_window->window && s_window->window->IsFullscreen();
-            if (RowCheck("Fullscreen", &fullscreen, "Also F11."))
+            if (RowCheck("Borderless fullscreen", &fullscreen, "Also F11."))
             {
                 // Not while painting: switching resizes the swap chain the
                 // presenter is drawing into (that crashed in the driver).
                 s_window->app->CallInUIThreadDeferred([fullscreen] { s_window->window->SetFullscreen(fullscreen); });
                 sh::options::SetFullscreen(fullscreen);
+            }
+            {
+                bool remember = sh::options::RememberWindow();
+                if (RowCheck("Remember window size and position", &remember, "The window reopens where you left it."))
+                    sh::options::SetRememberWindow(remember);
             }
             {
                 static const char* kNames[] = { "720p (original)", "1440p", "2160p (4K)" };
@@ -1291,6 +1340,21 @@ namespace
                 if (nb != b || nc != c || ng != g || ns != sat)
                 {
                     sh::options::SetColour(nb, nc, ng, ns);
+                    ApplyPostProcessing();
+                }
+                int sf = sh::options::ScreenFilter(), sfs = sh::options::ScreenFilterStrength();
+                int nsf = sf, nsfs = sfs;
+                static const char* kFilters[] = { "Off", "Gritty grain", "Horror (drained, blood red kept)", "Comic (high contrast)",
+                                                  "Old film (sepia)", "CRT" };
+                RowCombo("Screen filter", &nsf, kFilters, 6, "A look laid over the final picture. The menus here are not affected.");
+                if (nsf != 0)
+                {
+                    Row("Filter strength");
+                    ImGui::SliderInt("##filterstrength", &nsfs, 0, 100, "%d%%");
+                }
+                if (nsf != sf || nsfs != sfs)
+                {
+                    sh::options::SetScreenFilter(nsf, nsfs);
                     ApplyPostProcessing();
                 }
                 if (nb != 0 || nc != 100 || ng != 100 || ns != 100)
@@ -2158,6 +2222,8 @@ namespace sh::renderer
         xe::gpu::d3d12::sh_contrast = options::Contrast();
         xe::gpu::d3d12::sh_gamma = options::Gamma();
         xe::gpu::d3d12::sh_saturation = options::Saturation();
+        xe::gpu::d3d12::sh_screen_filter = options::ScreenFilter();
+        xe::gpu::d3d12::sh_screen_filter_strength = options::ScreenFilterStrength();
         xe::gpu::d3d12::sh_preload_pipelines = options::ShaderPreload();
 #endif
         xe::gpu::sh_gpu_progress = renderer_host::GpuProgress;

@@ -173,8 +173,18 @@ namespace sh::options
 
     // The display to open on: its device name (\\.\DISPLAY2), empty = the main one.
     std::string Monitor();
-    bool Fullscreen();
+    bool Fullscreen();   // borderless fullscreen
     void SetFullscreen(bool v);
+    // Reopen the window at its last size and position (outer rect, screen pixels).
+    bool RememberWindow();
+    void SetRememberWindow(bool v);
+    bool SavedWindow(int& x, int& y, int& w, int& h);   // false = none saved
+    void SetSavedWindow(int x, int y, int w, int h);
+    // Screen filter over the final picture: 0 off, 1 gritty grain, 2 horror,
+    // 3 comic, 4 old film, 5 CRT; strength 0...100 %.
+    int ScreenFilter();
+    int ScreenFilterStrength();
+    void SetScreenFilter(int filter, int strength);
     bool ShowFps();
     void SetShowFps(bool v);
 }

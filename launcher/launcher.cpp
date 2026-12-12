@@ -115,6 +115,7 @@ namespace
         kFilter, kSharpness, kSharpnessValue, kAntialiasing,
         kMouseAim, kSensitivity, kSensitivityValue, kInvertY, kVibration,
         kShaderCache, kVideoMode, kPopups, kSkipIntro, kAniso, kSaveBackups, kBrightness, kBrightnessValue, kContrast, kContrastValue, kGamma, kGammaValue, kSaturation, kSaturationValue, kFov, kFovValue, kAsyncShaders, kShaderPreload, kLanguage,
+        kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
         kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue,
@@ -138,7 +139,7 @@ namespace
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
     int s_bannerHeight = 0;
-    constexpr int kWindowHeight = 590;   // logical pixels of controls below the banner
+    constexpr int kWindowHeight = 638;   // logical pixels of controls below the banner
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id)
     {
@@ -550,10 +551,13 @@ namespace
         s_ini.Set("contrast", Pos(kContrast));
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
-        s_ini.Set("widescreen", Checked(kWidescreen));
-        s_ini.Set("field_of_view", Pos(kFov));
         s_ini.Set("camera_speed", Pos(kCameraSpeed));
         s_ini.Set("camera_speed_vertical", Pos(kCameraSpeedV));
+        s_ini.Set("screen_filter", Selected(kScreenFilter));
+        s_ini.Set("screen_filter_strength", Pos(kFilterStrength));
+        s_ini.Set("remember_window", Checked(kRememberWindow));
+        s_ini.Set("widescreen", Checked(kWidescreen));
+        s_ini.Set("field_of_view", Pos(kFov));
         s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
@@ -1397,7 +1401,7 @@ namespace
             return std::min(std::max(ini.Get(key, def), lo), hi);
         };
         // Display
-        Group(L"Display", 10, 8, 330, 170);
+        Group(L"Display", 10, 8, 330, 194);
         Label(L"Frame rate", 22, 30);
         int fps = ini.Get("fps", 30), fpsIndex = -1;
         for (size_t i = 0; i < s_fpsValues.size(); i++)
@@ -1417,7 +1421,7 @@ namespace
         Label(L"Resolution", 22, 60);
         Combo(kResolution, 140, 58, 186, { L"720p (original)", L"1440p", L"2160p (4K)" },
               clampIni("resolution_scale", 1, 1, 3) - 1);
-        Check(kFullscreen, L"Fullscreen", 22, 90, ini.Get("fullscreen", 0) != 0, 140);
+        Check(kFullscreen, L"Borderless fullscreen", 22, 90, ini.Get("fullscreen", 0) != 0, 146);
         Check(kShowFps, L"Show FPS counter", 170, 90, ini.Get("show_fps", 0) != 0, 160);
         Check(kVideoMode, L"Videos at 30 FPS", 22, 114, ini.Get("video_mode", 1) != 0, 140);
         Check(kSkipIntro, L"Skip intro movies", 170, 114, ini.Get("skip_intro", 1) != 0, 160);
@@ -1431,9 +1435,10 @@ namespace
             Combo(kLanguage, 140, 142, 186,
                   { L"Automatic (Windows)", L"English", L"Deutsch", L"Français", L"Español", L"Italiano" }, pick);
         }
+        Check(kRememberWindow, L"Remember window size and position", 22, 172, ini.Get("remember_window", 1) != 0, 300);
 
         // Graphics
-        Group(L"Graphics", 350, 8, 330, 170);
+        Group(L"Graphics", 350, 8, 330, 194);
         Label(L"Scaling", 362, 30, 90);
         Combo(kFilter, 460, 28, 206, { L"Bilinear", L"AMD CAS (sharpen)", L"AMD FSR (upscale)", L"NVIDIA NIS (upscale)" },
               clampIni("filter", 0, 0, 3));
@@ -1449,58 +1454,64 @@ namespace
                      ini.GetString("monitor", ""));
 
         // Controls
-        Group(L"Controls", 10, 186, 330, 198);
-        Check(kMouseAim, L"Mouse aim (WASD + mouse)", 22, 204, ini.Get("mouse_aim", 1) != 0, 200);
-        Check(kInvertY, L"Invert Y", 230, 204, ini.Get("mouse_invert_y", 0) != 0, 100);
-        Label(L"Mouse sensitivity", 22, 234);
-        Slider(kSensitivity, kSensitivityValue, 136, 232, 150, 1, 200, ini.Get("mouse_sensitivity", 50), L"");
-        Check(kVibration, L"Vibration", 22, 264, ini.Get("vibration", 1) != 0, 90);
-        Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 260, 110, 26, kKeyboard);
-        Label(L"Field of view", 22, 294);
-        Slider(kFov, kFovValue, 136, 292, 150, 50, 250, clampIni("field_of_view", 100, 50, 250), L"%");
+        Group(L"Controls", 10, 210, 330, 198);
+        Check(kMouseAim, L"Mouse aim (WASD + mouse)", 22, 228, ini.Get("mouse_aim", 1) != 0, 200);
+        Check(kInvertY, L"Invert Y", 230, 228, ini.Get("mouse_invert_y", 0) != 0, 100);
+        Label(L"Mouse sensitivity", 22, 258);
+        Slider(kSensitivity, kSensitivityValue, 136, 256, 150, 1, 200, ini.Get("mouse_sensitivity", 50), L"");
+        Check(kVibration, L"Vibration", 22, 288, ini.Get("vibration", 1) != 0, 90);
+        Make(L"BUTTON", L"Key / mouse...", BS_PUSHBUTTON | WS_TABSTOP, 216, 284, 110, 26, kKeyboard);
+        Label(L"Field of view", 22, 318);
+        Slider(kFov, kFovValue, 136, 316, 150, 50, 250, clampIni("field_of_view", 100, 50, 250), L"%");
         // Ultrawide: Splatterhouse sizes its picture from the video mode, so wider
         // screens get a wider view (the game is told the screen's shape at startup).
-        Check(kWidescreen, L"Ultrawide", 116, 264, ini.Get("widescreen", 0) != 0, 94);
-        Label(L"Button prompts", 22, 324);
-        Combo(kPrompts, 136, 322, 190, { L"Automatic (your device)", L"Xbox", L"PlayStation", L"Keyboard / mouse" },
+        Check(kWidescreen, L"Ultrawide", 116, 288, ini.Get("widescreen", 0) != 0, 94);
+        Label(L"Button prompts", 22, 348);
+        Combo(kPrompts, 136, 346, 190, { L"Automatic (your device)", L"Xbox", L"PlayStation", L"Keyboard / mouse" },
               clampIni("button_prompts", 0, 0, 3));
 
         // Other
-        Group(L"Other", 350, 186, 330, 198);
-        Check(kShaderCache, L"Shader cache (less stutter after the first time)", 362, 204, ini.Get("shader_cache", 1) != 0, 310);
-        Check(kAsyncShaders, L"Don't wait for new shaders (objects may pop in)", 362, 224, ini.Get("async_shaders", 1) != 0, 310);
-        Check(kShaderPreload, L"Build all cached shaders before starting (slower start)", 362, 244, ini.Get("shader_preload", 0) != 0, 310);
-        Check(kPopups, L"Achievement pop-ups", 362, 264, ini.Get("achievement_popups", 1) != 0, 150);
-        Check(kSaveBackups, L"Back up saves at start", 517, 264, ini.Get("save_backups", 1) != 0, 155);
-        Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 288, 145, 26, kSaves);
-        Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
+        Group(L"Other", 350, 210, 330, 198);
+        Check(kShaderCache, L"Shader cache (less stutter after the first time)", 362, 228, ini.Get("shader_cache", 1) != 0, 310);
+        Check(kAsyncShaders, L"Don't wait for new shaders (objects may pop in)", 362, 248, ini.Get("async_shaders", 1) != 0, 310);
+        Check(kShaderPreload, L"Build all cached shaders before starting (slower start)", 362, 268, ini.Get("shader_preload", 0) != 0, 310);
+        Check(kPopups, L"Achievement pop-ups", 362, 288, ini.Get("achievement_popups", 1) != 0, 150);
+        Check(kSaveBackups, L"Back up saves at start", 517, 288, ini.Get("save_backups", 1) != 0, 155);
+        Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 312, 145, 26, kSaves);
+        Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 312, 150, 26, kClearShaders);
         // Experimental: right stick camera turn speed per axis, percent of the game's own (100% = off).
-        Label(L"Cam left/right (exp.)", 362, 326);
-        Slider(kCameraSpeed, kCameraSpeedValue, 476, 324, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
-        Label(L"Cam up/down (exp.)", 362, 354);
-        Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 352, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
+        Label(L"Cam left/right (exp.)", 362, 346);
+        Slider(kCameraSpeed, kCameraSpeedValue, 476, 344, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
+        Label(L"Cam up/down (exp.)", 362, 374);
+        Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 372, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
-        Group(L"Picture", 10, 392, 670, 64);
-        Label(L"Brightness", 22, 410, 72);
-        Slider(kBrightness, kBrightnessValue, 96, 408, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
-        Label(L"Contrast", 22, 434, 72);
-        Slider(kContrast, kContrastValue, 96, 432, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
-        Label(L"Gamma", 362, 410, 56);
-        Slider(kGamma, kGammaValue, 420, 408, 200, 50, 150, clampIni("gamma", 100, 50, 150), L"%");
-        Label(L"Colour", 362, 434, 56);
-        Slider(kSaturation, kSaturationValue, 420, 432, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
+        Group(L"Picture", 10, 416, 670, 88);
+        Label(L"Brightness", 22, 434, 72);
+        Slider(kBrightness, kBrightnessValue, 96, 432, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
+        Label(L"Contrast", 22, 458, 72);
+        Slider(kContrast, kContrastValue, 96, 456, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
+        Label(L"Gamma", 362, 434, 56);
+        Slider(kGamma, kGammaValue, 420, 432, 200, 50, 150, clampIni("gamma", 100, 50, 150), L"%");
+        Label(L"Colour", 362, 458, 56);
+        Slider(kSaturation, kSaturationValue, 420, 456, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
+        // Screen filter: a look laid over the final picture (off by default).
+        Label(L"Filter", 22, 482, 72);
+        Combo(kScreenFilter, 96, 480, 236, { L"Off", L"Gritty grain", L"Horror (drained, blood red kept)", L"Comic (high contrast)",
+                                            L"Old film (sepia)", L"CRT" }, clampIni("screen_filter", 0, 0, 5));
+        Label(L"Strength", 362, 482, 56);
+        Slider(kFilterStrength, kFilterStrengthValue, 420, 480, 200, 0, 100, clampIni("screen_filter_strength", 100, 0, 100), L"%");
 
         // Help
-        Group(L"Help", 10, 464, 670, 76);
-        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 484, 150, 26, kCheckUpdates);
-        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 484, 150, 26, kReportBug);
-        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 484, 150, 26, kPadTest);
-        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 484, 150, 26, kAchievements);
-        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 516, 640, 18, kUpdateText));
+        Group(L"Help", 10, 512, 670, 76);
+        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 532, 150, 26, kCheckUpdates);
+        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 532, 150, 26, kReportBug);
+        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 532, 150, 26, kPadTest);
+        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 532, 150, 26, kAchievements);
+        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 564, 640, 18, kUpdateText));
 
-        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 554, 540, 18, kStatus));
-        sh::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 546, 110, 36, kPlay));
+        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 602, 540, 18, kStatus));
+        sh::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 594, 110, 36, kPlay));
         UpdateStatus();
     }
 
@@ -1518,6 +1529,7 @@ namespace
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
             else if (HWND(lp) == Item(kGamma)) UpdateValueLabel(kGamma, kGammaValue, L"%");
             else if (HWND(lp) == Item(kSaturation)) UpdateValueLabel(kSaturation, kSaturationValue, L"%");
+            else if (HWND(lp) == Item(kFilterStrength)) UpdateValueLabel(kFilterStrength, kFilterStrengthValue, L"%");
             return 0;
         case WM_COMMAND:
             switch (LOWORD(wp))
