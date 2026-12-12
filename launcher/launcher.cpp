@@ -1476,7 +1476,7 @@ namespace
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 288, 150, 26, kClearShaders);
         // Experimental: right stick camera turn speed per axis, percent of the game's own (100% = off).
         Label(L"Cam left/right (exp.)", 362, 326);
-        Slider(kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, 476, 324, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
+        Slider(kCameraSpeed, kCameraSpeedValue, 476, 324, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
         Label(L"Cam up/down (exp.)", 362, 354);
         Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 352, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
 
@@ -1512,7 +1512,7 @@ namespace
             if (HWND(lp) == Item(kSharpness)) UpdateValueLabel(kSharpness, kSharpnessValue, L"%");
             else if (HWND(lp) == Item(kSensitivity)) UpdateValueLabel(kSensitivity, kSensitivityValue, L"");
             else if (HWND(lp) == Item(kFov)) UpdateValueLabel(kFov, kFovValue, L"%");
-            else if (HWND(lp) == Item(kCameraSpeed)) UpdateValueLabel(kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, L"%");
+            else if (HWND(lp) == Item(kCameraSpeed)) UpdateValueLabel(kCameraSpeed, kCameraSpeedValue, L"%");
             else if (HWND(lp) == Item(kBrightness)) UpdateValueLabel(kBrightness, kBrightnessValue, L"");
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
             else if (HWND(lp) == Item(kGamma)) UpdateValueLabel(kGamma, kGammaValue, L"%");
