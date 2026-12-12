@@ -14,11 +14,11 @@
 //
 // At 30 FPS everything stays as the game has it.
 //
-// The step is the real time a frame took (OnFramePresented), not 1/fps: the
+// The step follows the real frame rate (OnFramePresented), not just 1/fps: the
 // emulated game often can't hold a high target (45-70 FPS in play at 120), and
-// a fixed 1/fps step then ran the whole game in slow motion. The step is
-// smoothed a little and kept between 1/360 s and 1/30 s (the game's own; below
-// 30 FPS it slows down as on the console). SH_FPS_FIXED_STEP=1: the old 1/fps.
+// a fixed 1/fps step then ran the whole game in slow motion. It is snapped to
+// a few fixed rates and changed rarely: a step rewritten every frame broke the
+// red splatterkill glow. SH_FPS_FIXED_STEP=1: always 1/fps.
 #include "game.h"
 
 #if GAME_SH
@@ -28,8 +28,8 @@
 #include "options.h"
 #include "ppc_context.h"
 
-#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -90,39 +90,71 @@ namespace sh::game
 
 namespace sh::game
 {
-    // Once per presented frame (kernel/gpu.cpp): the real frame time becomes the step.
+    // Once per presented frame (kernel/gpu.cpp). The step follows the real frame
+    // rate, but only as one of a few fixed values (the target, then 120/90/60/45/30
+    // below it), and it changes only after the rate has sat near a new one for a
+    // second. Writing a slightly different step every frame (PR 15) stopped the
+    // enemies' red splatterkill glow; a steady 1/fps step keeps it.
     void OnFramePresented()
     {
         using clock = std::chrono::steady_clock;
-        static clock::time_point last;
+        static clock::time_point windowStart;
+        static uint32_t windowFrames = 0, pending = 0, pendingCount = 0;
         static const bool fixedStep = std::getenv("SH_FPS_FIXED_STEP") != nullptr;
-        static uint32_t frames = 0;
         clock::time_point now = clock::now();
-        double dt = last == clock::time_point() ? 0.0 : std::chrono::duration<double>(now - last).count();
-        last = now;
         int fps = sh::options::Fps();
-        if (fixedStep || fps <= 30 || dt <= 0.0)
+        if (fixedStep || fps <= 30)
         {
-            s_realStep = 0.0f;
+            if (s_realStep != 0.0f)
+            {
+                s_realStep = 0.0f;
+                ApplyFrameRate();
+            }
+            windowFrames = 0;
+            windowStart = clock::time_point();
             return;
         }
-        float d = std::clamp(float(dt), 1.0f / 360.0f, kOwnStep);
-        float prev = s_realStep > 0.0f ? s_realStep : 1.0f / float(fps);
-        float step = prev + (d - prev) * 0.3f;   // smoothed
+        if (windowStart == clock::time_point())
         {
-            std::lock_guard lock(s_lock);
-            s_realStep = step;
-            StF(kStep, step);
-            StF(kLongestStep, step);
-            for (uint32_t t : s_timers)
-            {
-                StF(t + 0x0, step);
-                StF(t + 0x4, step);
-                StF(t + 0xC, step);
-            }
+            windowStart = now;
+            windowFrames = 0;
+            return;
         }
-        if (++frames % 1800 == 0)
-            sh::Log("Frame rate: real step %.5f s (%.0f FPS, target %d)", step, 1.0 / step, fps);
+        windowFrames++;
+        double span = std::chrono::duration<double>(now - windowStart).count();
+        if (span < 0.5)
+            return;
+        double measured = windowFrames / span;
+        windowStart = now;
+        windowFrames = 0;
+
+        // Nearest allowed rate.
+        static const uint32_t kRates[] = { 120, 90, 60, 45, 30 };
+        uint32_t best = uint32_t(fps);
+        double bestDiff = std::abs(measured - double(fps));
+        for (uint32_t r : kRates)
+            if (r < uint32_t(fps) && std::abs(measured - double(r)) < bestDiff)
+            {
+                best = r;
+                bestDiff = std::abs(measured - double(r));
+            }
+        uint32_t current = s_realStep > 0.0f ? uint32_t(1.0f / s_realStep + 0.5f) : uint32_t(fps);
+        if (best == current)
+        {
+            pendingCount = 0;
+            return;
+        }
+        if (best != pending)
+        {
+            pending = best;
+            pendingCount = 0;
+        }
+        if (++pendingCount < 2)   // two half-second windows in a row
+            return;
+        pendingCount = 0;
+        s_realStep = best == uint32_t(fps) ? 0.0f : 1.0f / float(best);
+        ApplyFrameRate();
+        sh::Log("Frame rate: step now 1/%u s (measured %.0f FPS, target %d)", best, measured, fps);
     }
 }
 
