@@ -35,6 +35,7 @@ namespace sh::options
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
         std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : GAME_SH ? 100 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 };
+        std::atomic<int> s_screenFilter{ 0 }, s_screenFilterStrength{ 100 }, s_rememberWindow{ 1 }, s_winX{ 0 }, s_winY{ 0 }, s_winW{ 0 }, s_winH{ 0 };
         // splatterhouse.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
         // launcher settings "not saving"). An older copy in the current folder
@@ -303,7 +304,13 @@ namespace sh::options
                 std::fprintf(f, "music_volume = %d\nmusic_shuffle = %d\n", s_musicVolume.load(), s_musicShuffle.load());
             }
 #endif
+            std::fprintf(f, "# fullscreen: borderless fullscreen on the game's display (F11 toggles)\n");
             std::fprintf(f, "fullscreen = %d\n", s_fullscreen.load());
+            std::fprintf(f, "# remember_window: reopen the window at its last size and position (window_* below, 0 = not saved yet)\n");
+            std::fprintf(f, "remember_window = %d\n", s_rememberWindow.load());
+            std::fprintf(f, "window_x = %d\nwindow_y = %d\nwindow_width = %d\nwindow_height = %d\n", s_winX.load(), s_winY.load(), s_winW.load(), s_winH.load());
+            std::fprintf(f, "# screen_filter: 0 off, 1 gritty grain, 2 horror (drained colour, red kept), 3 comic, 4 old film, 5 CRT; strength 0-100\n");
+            std::fprintf(f, "screen_filter = %d\nscreen_filter_strength = %d\n", s_screenFilter.load(), s_screenFilterStrength.load());
             std::fprintf(f, "show_fps = %d\n", s_showFps.load());
             std::fclose(f);
         }
@@ -431,6 +438,13 @@ namespace sh::options
                 else if (!std::strcmp(key, "refresh_gpu_memory")) s_refreshGpuMemory = value != 0;
                 else if (!std::strcmp(key, "sharpness")) s_sharpness = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "fullscreen")) s_fullscreen = value != 0;
+                else if (!std::strcmp(key, "remember_window")) s_rememberWindow = value != 0;
+                else if (!std::strcmp(key, "window_x")) s_winX = Clamp(value, -32000, 32000);
+                else if (!std::strcmp(key, "window_y")) s_winY = Clamp(value, -32000, 32000);
+                else if (!std::strcmp(key, "window_width")) s_winW = Clamp(value, 0, 16384);
+                else if (!std::strcmp(key, "window_height")) s_winH = Clamp(value, 0, 16384);
+                else if (!std::strcmp(key, "screen_filter")) s_screenFilter = Clamp(value, 0, 5);
+                else if (!std::strcmp(key, "screen_filter_strength")) s_screenFilterStrength = Clamp(value, 0, 100);
                 else if (!std::strcmp(key, "show_fps")) s_showFps = value != 0;
                 else if (!std::strcmp(key, "fps60")) s_fps = value ? 60 : 30;   // earlier versions
             }
@@ -682,6 +696,28 @@ namespace sh::options
     }
     bool Fullscreen() { return s_fullscreen; }
     void SetFullscreen(bool v) { s_fullscreen = v; Save(); }
+    bool RememberWindow() { return s_rememberWindow.load() != 0; }
+    void SetRememberWindow(bool v) { s_rememberWindow = v; Save(); }
+    bool SavedWindow(int& x, int& y, int& w, int& h)
+    {
+        x = s_winX; y = s_winY; w = s_winW; h = s_winH;
+        return w >= 160 && h >= 90;
+    }
+    void SetSavedWindow(int x, int y, int w, int h)
+    {
+        if (x == s_winX && y == s_winY && w == s_winW && h == s_winH)
+            return;
+        s_winX = x; s_winY = y; s_winW = w; s_winH = h;
+        Save();
+    }
+    int ScreenFilter() { return s_screenFilter.load(std::memory_order_relaxed); }
+    int ScreenFilterStrength() { return s_screenFilterStrength.load(std::memory_order_relaxed); }
+    void SetScreenFilter(int filter, int strength)
+    {
+        s_screenFilter = Clamp(filter, 0, 5);
+        s_screenFilterStrength = Clamp(strength, 0, 100);
+        Save();
+    }
     bool AchievementPopups() { return s_achievementPopups.load() != 0; }
     void SetAchievementPopups(bool v) { s_achievementPopups = v; Save(); }
     bool Vibration() { return s_vibration.load(std::memory_order_relaxed) != 0; }
