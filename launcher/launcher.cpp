@@ -551,7 +551,11 @@ namespace
         s_ini.Set("contrast", Pos(kContrast));
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
-        s_ini.Set("camera_speed", Pos(kCameraSpeed));
+        {
+            static const int kCamPresets[] = { 100, 300, 600, 1200, 2400 };
+            int sel = Selected(kCameraSpeed);
+            s_ini.Set("camera_speed", kCamPresets[sel >= 0 && sel < 5 ? sel : 0]);
+        }
         s_ini.Set("camera_speed_vertical", Pos(kCameraSpeedV));
         s_ini.Set("screen_filter", Selected(kScreenFilter));
         s_ini.Set("screen_filter_strength", Pos(kFilterStrength));
@@ -1481,7 +1485,15 @@ namespace
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 312, 150, 26, kClearShaders);
         // Experimental: right stick camera turn speed per axis, percent of the game's own (100% = off).
         Label(L"Cam left/right (exp.)", 362, 346);
-        Slider(kCameraSpeed, kCameraSpeedValue, 476, 344, 150, 50, 1200, clampIni("camera_speed", 100, 50, 1200), L"%");
+        {
+            // Presets (percent of the game's own): Off = as the game has it.
+            int cam = clampIni("camera_speed", 100, 50, 2400), pick = 0;
+            static const int kCamPresets[] = { 100, 300, 600, 1200, 2400 };
+            for (int i = 0; i < 5; i++)
+                if (cam >= kCamPresets[i])
+                    pick = i;
+            Combo(kCameraSpeed, 476, 342, 190, { L"Off (normal)", L"Lowest (300%)", L"Low (600%)", L"Medium (1200%)", L"High (2400%)" }, pick);
+        }
         Label(L"Cam up/down (exp.)", 362, 374);
         Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 372, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
 
@@ -1523,7 +1535,6 @@ namespace
             if (HWND(lp) == Item(kSharpness)) UpdateValueLabel(kSharpness, kSharpnessValue, L"%");
             else if (HWND(lp) == Item(kSensitivity)) UpdateValueLabel(kSensitivity, kSensitivityValue, L"");
             else if (HWND(lp) == Item(kFov)) UpdateValueLabel(kFov, kFovValue, L"%");
-            else if (HWND(lp) == Item(kCameraSpeed)) UpdateValueLabel(kCameraSpeed, kCameraSpeedValue, L"%");
             else if (HWND(lp) == Item(kCameraSpeedV)) UpdateValueLabel(kCameraSpeedV, kCameraSpeedVValue, L"%");
             else if (HWND(lp) == Item(kBrightness)) UpdateValueLabel(kBrightness, kBrightnessValue, L"");
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
