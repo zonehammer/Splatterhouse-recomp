@@ -839,6 +839,10 @@ namespace sh
     }
 }
 
+#if GAME_SH
+namespace sh::game { void OnFramePresented(); }
+#endif
+
 static void NotePerformance()
 {
 #if GAME_FR || GAME_SH
@@ -846,6 +850,9 @@ static void NotePerformance()
 #endif
 #if GAME_FNC
     sh::fnc::FrameTick();
+#endif
+#if GAME_SH
+    sh::game::OnFramePresented();   // sh_fps.cpp: real frame time as the game's step
 #endif
     using clock = std::chrono::steady_clock;
     static clock::time_point start, last;
