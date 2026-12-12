@@ -129,7 +129,6 @@ namespace
 // The camera code reads the right stick through the game's input getter
 // sub_8277EB10(input r3, pad r4, base r5, sub r6, minAbs r7): an int, +-100, 0
 // inside the dead zone; base 2 = the right stick (sub 0 = X, 1 = Y).
-// Horizontal (X) only is scaled; vertical stays at the game's speed.
 extern "C" void __imp__sub_8277EB10(PPCContext& ctx, uint8_t* base);
 PPC_FUNC(sub_8277EB10)
 {
@@ -139,10 +138,29 @@ PPC_FUNC(sub_8277EB10)
         return;
     int32_t v = int32_t(ctx.r3.u32);
     NoteReader(lr, axis, v);
-    if (axis != 0)
+}
+
+// The gameplay camera (sub_82E839F8, the only right stick reader in game, per
+// the diagnostic run) turns the stick X value into -1..1 through the dead-zone
+// remap sub_828F6710, which caps it at full tilt: scaling the stick before that
+// did nothing. So the horizontal speed is applied to the remap's result, for
+// that one call only (return address 82E83C1C); the yaw rate is
+// value x frame step x a constant after it, with no further cap.
+extern "C" void __imp__sub_828F6710(PPCContext& ctx, uint8_t* base);
+PPC_FUNC(sub_828F6710)
+{
+    uint32_t lr = uint32_t(ctx.lr);
+    __imp__sub_828F6710(ctx, base);
+    if (lr != 0x82E83C1Cu)
         return;
     float k = Factor(base, true);
-    if (v != 0 && k != 1.0f)
-        ctx.r3.s64 = int32_t(std::lround(v * k));
+    static int s_logged = 0;
+    if (ctx.f1.f64 != 0.0 && s_logged < 4)
+    {
+        s_logged++;
+        sh::Log("Camera speed: horizontal %.3f x%.2f", ctx.f1.f64, k);
+    }
+    if (k != 1.0f)
+        ctx.f1.f64 = double(float(ctx.f1.f64 * k));
 }
 #endif
