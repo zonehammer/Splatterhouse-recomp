@@ -118,7 +118,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen,
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -139,7 +139,7 @@ namespace
     HWND s_parent = nullptr;   // where Make() puts controls (the main window or the keyboard window)
 
     int s_bannerHeight = 0;
-    constexpr int kWindowHeight = 608;   // logical pixels of controls below the banner
+    constexpr int kWindowHeight = 638;   // logical pixels of controls below the banner
 
     HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id)
     {
@@ -551,6 +551,8 @@ namespace
         s_ini.Set("contrast", Pos(kContrast));
         s_ini.Set("gamma", Pos(kGamma));
         s_ini.Set("saturation", Pos(kSaturation));
+        s_ini.Set("camera_speed", Pos(kCameraSpeed));
+        s_ini.Set("camera_speed_vertical", Pos(kCameraSpeedV));
         s_ini.Set("screen_filter", Selected(kScreenFilter));
         s_ini.Set("screen_filter_strength", Pos(kFilterStrength));
         s_ini.Set("remember_window", Checked(kRememberWindow));
@@ -1452,7 +1454,7 @@ namespace
                      ini.GetString("monitor", ""));
 
         // Controls
-        Group(L"Controls", 10, 210, 330, 168);
+        Group(L"Controls", 10, 210, 330, 198);
         Check(kMouseAim, L"Mouse aim (WASD + mouse)", 22, 228, ini.Get("mouse_aim", 1) != 0, 200);
         Check(kInvertY, L"Invert Y", 230, 228, ini.Get("mouse_invert_y", 0) != 0, 100);
         Label(L"Mouse sensitivity", 22, 258);
@@ -1469,7 +1471,7 @@ namespace
               clampIni("button_prompts", 0, 0, 3));
 
         // Other
-        Group(L"Other", 350, 210, 330, 168);
+        Group(L"Other", 350, 210, 330, 198);
         Check(kShaderCache, L"Shader cache (less stutter after the first time)", 362, 228, ini.Get("shader_cache", 1) != 0, 310);
         Check(kAsyncShaders, L"Don't wait for new shaders (objects may pop in)", 362, 248, ini.Get("async_shaders", 1) != 0, 310);
         Check(kShaderPreload, L"Build all cached shaders before starting (slower start)", 362, 268, ini.Get("shader_preload", 0) != 0, 310);
@@ -1477,34 +1479,39 @@ namespace
         Check(kSaveBackups, L"Back up saves at start", 517, 288, ini.Get("save_backups", 1) != 0, 155);
         Make(L"BUTTON", L"Saves ▾", BS_PUSHBUTTON | WS_TABSTOP, 362, 312, 145, 26, kSaves);
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 312, 150, 26, kClearShaders);
+        // Experimental: right stick camera turn speed per axis, percent of the game's own (100% = off).
+        Label(L"Cam left/right (exp.)", 362, 346);
+        Slider(kCameraSpeed, kCameraSpeedValue, 476, 344, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
+        Label(L"Cam up/down (exp.)", 362, 374);
+        Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 372, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
 
         // Picture (applied with the game's gamma ramp; 0 / 100% = as the game has it)
-        Group(L"Picture", 10, 386, 670, 88);
-        Label(L"Brightness", 22, 404, 72);
-        Slider(kBrightness, kBrightnessValue, 96, 402, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
-        Label(L"Contrast", 22, 428, 72);
-        Slider(kContrast, kContrastValue, 96, 426, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
-        Label(L"Gamma", 362, 404, 56);
-        Slider(kGamma, kGammaValue, 420, 402, 200, 50, 150, clampIni("gamma", 100, 50, 150), L"%");
-        Label(L"Colour", 362, 428, 56);
-        Slider(kSaturation, kSaturationValue, 420, 426, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
+        Group(L"Picture", 10, 416, 670, 88);
+        Label(L"Brightness", 22, 434, 72);
+        Slider(kBrightness, kBrightnessValue, 96, 432, 190, -50, 50, clampIni("brightness", 0, -50, 50), L"");
+        Label(L"Contrast", 22, 458, 72);
+        Slider(kContrast, kContrastValue, 96, 456, 190, 50, 150, clampIni("contrast", 100, 50, 150), L"%");
+        Label(L"Gamma", 362, 434, 56);
+        Slider(kGamma, kGammaValue, 420, 432, 200, 50, 150, clampIni("gamma", 100, 50, 150), L"%");
+        Label(L"Colour", 362, 458, 56);
+        Slider(kSaturation, kSaturationValue, 420, 456, 200, 0, 200, clampIni("saturation", 100, 0, 200), L"%");
         // Screen filter: a look laid over the final picture (off by default).
-        Label(L"Filter", 22, 452, 72);
-        Combo(kScreenFilter, 96, 450, 236, { L"Off", L"Gritty grain", L"Horror (drained, blood red kept)", L"Comic (high contrast)",
+        Label(L"Filter", 22, 482, 72);
+        Combo(kScreenFilter, 96, 480, 236, { L"Off", L"Gritty grain", L"Horror (drained, blood red kept)", L"Comic (high contrast)",
                                             L"Old film (sepia)", L"CRT" }, clampIni("screen_filter", 0, 0, 5));
-        Label(L"Strength", 362, 452, 56);
-        Slider(kFilterStrength, kFilterStrengthValue, 420, 450, 200, 0, 100, clampIni("screen_filter_strength", 100, 0, 100), L"%");
+        Label(L"Strength", 362, 482, 56);
+        Slider(kFilterStrength, kFilterStrengthValue, 420, 480, 200, 0, 100, clampIni("screen_filter_strength", 100, 0, 100), L"%");
 
         // Help
-        Group(L"Help", 10, 482, 670, 76);
-        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 502, 150, 26, kCheckUpdates);
-        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 502, 150, 26, kReportBug);
-        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 502, 150, 26, kPadTest);
-        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 502, 150, 26, kAchievements);
-        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 534, 640, 18, kUpdateText));
+        Group(L"Help", 10, 512, 670, 76);
+        Make(L"BUTTON", L"Check for updates", BS_PUSHBUTTON | WS_TABSTOP, 22, 532, 150, 26, kCheckUpdates);
+        Make(L"BUTTON", L"Report a bug...", BS_PUSHBUTTON | WS_TABSTOP, 186, 532, 150, 26, kReportBug);
+        Make(L"BUTTON", L"Controller test...", BS_PUSHBUTTON | WS_TABSTOP, 350, 532, 150, 26, kPadTest);
+        Make(L"BUTTON", L"Achievements...", BS_PUSHBUTTON | WS_TABSTOP, 514, 532, 150, 26, kAchievements);
+        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT, 22, 564, 640, 18, kUpdateText));
 
-        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 572, 540, 18, kStatus));
-        sh::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 564, 110, 36, kPlay));
+        sh::theme::SetDim(Make(L"STATIC", L"", SS_LEFT | SS_PATHELLIPSIS, 12, 602, 540, 18, kStatus));
+        sh::theme::SetPrimary(Make(L"BUTTON", L"PLAY", BS_DEFPUSHBUTTON | WS_TABSTOP, 570, 594, 110, 36, kPlay));
         UpdateStatus();
     }
 
@@ -1516,6 +1523,8 @@ namespace
             if (HWND(lp) == Item(kSharpness)) UpdateValueLabel(kSharpness, kSharpnessValue, L"%");
             else if (HWND(lp) == Item(kSensitivity)) UpdateValueLabel(kSensitivity, kSensitivityValue, L"");
             else if (HWND(lp) == Item(kFov)) UpdateValueLabel(kFov, kFovValue, L"%");
+            else if (HWND(lp) == Item(kCameraSpeed)) UpdateValueLabel(kCameraSpeed, kCameraSpeedValue, L"%");
+            else if (HWND(lp) == Item(kCameraSpeedV)) UpdateValueLabel(kCameraSpeedV, kCameraSpeedVValue, L"%");
             else if (HWND(lp) == Item(kBrightness)) UpdateValueLabel(kBrightness, kBrightnessValue, L"");
             else if (HWND(lp) == Item(kContrast)) UpdateValueLabel(kContrast, kContrastValue, L"%");
             else if (HWND(lp) == Item(kGamma)) UpdateValueLabel(kGamma, kGammaValue, L"%");

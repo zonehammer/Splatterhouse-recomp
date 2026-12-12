@@ -34,7 +34,7 @@ namespace sh::options
         std::atomic<bool> s_inCutscene{ false };
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
-        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : GAME_SH ? 100 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 };
+        std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : GAME_SH ? 100 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_cameraSpeed{ 100 }, s_cameraSpeedV{ 100 };
         std::atomic<int> s_screenFilter{ 0 }, s_screenFilterStrength{ 100 }, s_rememberWindow{ 1 }, s_winX{ 0 }, s_winY{ 0 }, s_winW{ 0 }, s_winH{ 0 };
         // splatterhouse.ini lives next to the exe, where the launcher edits it - not in
         // whatever folder the game was started from (two copies drifted apart:
@@ -183,6 +183,10 @@ namespace sh::options
 #if GAME_SH
             std::fprintf(f, "# field_of_view: the camera's field of view in percent of the game's own, 50-250 (100 = as the game has it)\n");
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
+            std::fprintf(f, "# camera_speed: right stick horizontal camera turn speed (EXPERIMENTAL) in percent of the game's own, 50-600 (100 = as the game has it)\n");
+            std::fprintf(f, "camera_speed = %d\n", s_cameraSpeed.load());
+            std::fprintf(f, "# camera_speed_vertical: right stick vertical camera turn speed (EXPERIMENTAL), 25-200 (100 = as the game has it)\n");
+            std::fprintf(f, "camera_speed_vertical = %d\n", s_cameraSpeedV.load());
 #elif GAME_FR
             std::fprintf(f, "# field_of_view: horizontal field of view in degrees, 50-110 (52 = the game's own)\n");
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
@@ -426,6 +430,8 @@ namespace sh::options
                 else if (!std::strcmp(key, "infinite_ammo")) s_infiniteAmmo = value != 0;
 #if GAME_SH
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 250);
+                else if (!std::strcmp(key, "camera_speed")) s_cameraSpeed = Clamp(value, 50, 600);
+                else if (!std::strcmp(key, "camera_speed_vertical")) s_cameraSpeedV = Clamp(value, 25, 200);
 #elif GAME_FR
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 110);
 #else
@@ -728,6 +734,10 @@ namespace sh::options
     void SetInfiniteAmmo(bool v) { s_infiniteAmmo = v; Save(); }
     bool Effects30() { return s_effects30.load(std::memory_order_relaxed) != 0; }
     void SetEffects30(bool v) { s_effects30 = v; Save(); }
+    int CameraSpeed() { return s_cameraSpeed.load(std::memory_order_relaxed); }
+    void SetCameraSpeed(int v) { s_cameraSpeed = Clamp(v, 50, 600); Save(); }
+    int CameraSpeedVertical() { return s_cameraSpeedV.load(std::memory_order_relaxed); }
+    void SetCameraSpeedVertical(int v) { s_cameraSpeedV = Clamp(v, 25, 200); Save(); }
     int CameraFov() { return s_cameraFov.load(std::memory_order_relaxed); }
     void SetCameraFov(int v) { s_cameraFov = GAME_SH ? Clamp(v, 50, 250) : Clamp(v, 50, 110); Save(); }
     bool GpuWait() { return s_gpuWait.load(std::memory_order_relaxed) != 0; }
