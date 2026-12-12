@@ -13,6 +13,12 @@
 //    the game then presents on every vblank.
 //
 // At 30 FPS everything stays as the game has it.
+//
+// The step is the real time a frame took (OnFramePresented), not 1/fps: the
+// emulated game often can't hold a high target (45-70 FPS in play at 120), and
+// a fixed 1/fps step then ran the whole game in slow motion. The step is
+// smoothed a little and kept between 1/360 s and 1/30 s (the game's own; below
+// 30 FPS it slows down as on the console). SH_FPS_FIXED_STEP=1: the old 1/fps.
 #include "game.h"
 
 #if GAME_SH
@@ -22,6 +28,8 @@
 #include "options.h"
 #include "ppc_context.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -38,6 +46,7 @@ namespace
     uint32_t s_presenter = 0;           // the object sub_8247A368 built
     uint8_t s_presenterArg = 0;         // its fifth argument (the patched value)
     int s_logged = -1;
+    float s_realStep = 0.0f;            // measured frame time (0 = none yet)
 
     void StF(uint32_t a, float f)
     {
@@ -57,7 +66,7 @@ namespace sh::game
         // leaves the presenter on every second vblank.
         static const bool noStep = std::getenv("SH_FPS_NO_STEP") != nullptr;
         static const bool noPresent = std::getenv("SH_FPS_NO_PRESENT") != nullptr;
-        float step = unlocked && !noStep ? 1.0f / float(fps) : kOwnStep;
+        float step = unlocked && !noStep ? (s_realStep > 0.0f ? s_realStep : 1.0f / float(fps)) : kOwnStep;
         float longest = unlocked && !noStep ? step : kOwnLongest;
         std::lock_guard lock(s_lock);
         StF(kStep, step);
@@ -76,6 +85,44 @@ namespace sh::game
             sh::Log("Frame rate: %d FPS (time step %.5f s, %zu timers, presenter %08X%s)", fps, step, s_timers.size(),
                     s_presenter, unlocked ? ", presents every vblank" : ", the game's own");
         }
+    }
+}
+
+namespace sh::game
+{
+    // Once per presented frame (kernel/gpu.cpp): the real frame time becomes the step.
+    void OnFramePresented()
+    {
+        using clock = std::chrono::steady_clock;
+        static clock::time_point last;
+        static const bool fixedStep = std::getenv("SH_FPS_FIXED_STEP") != nullptr;
+        static uint32_t frames = 0;
+        clock::time_point now = clock::now();
+        double dt = last == clock::time_point() ? 0.0 : std::chrono::duration<double>(now - last).count();
+        last = now;
+        int fps = sh::options::Fps();
+        if (fixedStep || fps <= 30 || dt <= 0.0)
+        {
+            s_realStep = 0.0f;
+            return;
+        }
+        float d = std::clamp(float(dt), 1.0f / 360.0f, kOwnStep);
+        float prev = s_realStep > 0.0f ? s_realStep : 1.0f / float(fps);
+        float step = prev + (d - prev) * 0.3f;   // smoothed
+        {
+            std::lock_guard lock(s_lock);
+            s_realStep = step;
+            StF(kStep, step);
+            StF(kLongestStep, step);
+            for (uint32_t t : s_timers)
+            {
+                StF(t + 0x0, step);
+                StF(t + 0x4, step);
+                StF(t + 0xC, step);
+            }
+        }
+        if (++frames % 1800 == 0)
+            sh::Log("Frame rate: real step %.5f s (%.0f FPS, target %d)", step, 1.0 / step, fps);
     }
 }
 
