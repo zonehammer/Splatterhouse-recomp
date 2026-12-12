@@ -1481,7 +1481,7 @@ namespace
         Make(L"BUTTON", L"Clean up ▾", BS_PUSHBUTTON | WS_TABSTOP, 517, 312, 150, 26, kClearShaders);
         // Experimental: right stick camera turn speed per axis, percent of the game's own (100% = off).
         Label(L"Cam left/right (exp.)", 362, 346);
-        Slider(kCameraSpeed, kCameraSpeedValue, 476, 344, 150, 50, 600, clampIni("camera_speed", 100, 50, 600), L"%");
+        Slider(kCameraSpeed, kCameraSpeedValue, 476, 344, 150, 50, 1200, clampIni("camera_speed", 100, 50, 1200), L"%");
         Label(L"Cam up/down (exp.)", 362, 374);
         Slider(kCameraSpeedV, kCameraSpeedVValue, 476, 372, 150, 25, 200, clampIni("camera_speed_vertical", 100, 25, 200), L"%");
 
