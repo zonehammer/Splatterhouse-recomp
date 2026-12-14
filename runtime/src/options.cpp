@@ -320,6 +320,24 @@ namespace sh::options
         }
     }
 
+    // Handheld PCs (Ryzen Z1 Extreme class: ROG Ally, Legion Go): 720p upscaled
+    // with FSR, FXAA, 40 FPS (divides evenly into 120 Hz screens), shaders built
+    // before play. A button in the launcher and F1; never applied by itself.
+    void ApplyHandheldPreset()
+    {
+        s_scale = 1;
+        s_aa = 1;
+        s_filter = 2;
+        s_fps = 40;
+        s_shaderCache = true;
+        s_asyncShaders = true;
+        s_shaderPreload = true;
+        s_gpuWait = true;
+        ApplyFps();
+        Save();
+        Log("Options: handheld preset");
+    }
+
     void Load()
     {
         FILE* f = std::fopen(kFile, "r");

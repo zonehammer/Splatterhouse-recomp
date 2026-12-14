@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.0.2: playable from start to finish.** The game runs natively with:
+**1.0.3: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -42,6 +42,8 @@ nothing derived from the game is ever committed.
 - **High frame rates no longer slow the game down** when the PC can't hold the target FPS.
 - The red splatterkill glow on enemies is back at high frame rates.
 - With more than one controller connected, every controller drives player 1.
+- **1.0.3: Handheld preset** (launcher and F1) for ROG Ally-class handhelds: 720p upscaled with AMD FSR, FXAA, 40 FPS, shaders built before play. 40 FPS is also in both frame rate lists.
+- **1.0.3:** fixed models that could turn see-through or break apart until a restart (the GPU kept stale data), and idle game threads no longer keep CPU cores busy.
 
 Problems: press **Report a bug...** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
