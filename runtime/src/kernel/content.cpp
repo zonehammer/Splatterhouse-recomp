@@ -113,7 +113,12 @@ namespace
         St32(p + 4, d.type);
         std::u16string name = d.displayName.substr(0, 127);
         WriteWideCString(p + 8, name);
-        WriteCString(p + 8 + 256, d.fileName.substr(0, 41));
+        // szFileName is a fixed 42-byte field, not a C string: Marketplace
+        // packages' names are 42 characters with no terminator (cutting them to
+        // 41 made every DLC fail to open). The field is zeroed above.
+        std::string file = d.fileName.substr(0, 42);
+        for (size_t i = 0; i < file.size(); i++)
+            St8(p + 8 + 256 + uint32_t(i), uint8_t(file[i]));
     }
 
     fs::path TypeDir(uint32_t type)
@@ -255,8 +260,9 @@ GUEST_IMPORT(XamContentCreateEx)
         d.fileName.c_str(), flags, result, disposition == 1 ? "created" : disposition == 2 ? "opened" : "failed");
     if (dispPtr)
         St32(dispPtr, disposition);
+    // Downloadable content (type 2) the player added counts as bought: every licence bit.
     if (licPtr && result == ERROR_SUCCESS)
-        St32(licPtr, 0);
+        St32(licPtr, d.type == 2 ? 0xFFFFFFFFu : 0);
     if (!ov)
         return Ret(ctx, result);
     CompleteOverlapped(ov, result, result, disposition);
