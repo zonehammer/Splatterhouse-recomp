@@ -1663,8 +1663,8 @@ namespace
             if (ImGui::BeginPopupModal("Use the handheld preset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
             {
                 ImGui::TextUnformatted("For handheld PCs (Ryzen Z1 Extreme and similar):");
-                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, shaders built before play.");
-                ImGui::TextDisabled("The resolution changes at the next start.");
+                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
+                ImGui::TextDisabled("The resolution and V-Sync change at the next start.");
                 ImGui::Spacing();
                 if (ImGui::Button("Apply"))
                 {
@@ -2405,9 +2405,12 @@ namespace sh::renderer
         }
     }
 
-    void SetVsyncRate(uint32_t hz)
+    void SetVsyncRate(double hz)
     {
-        xe::gpu::sh_vsync_hz = hz;
+        if (hz < 1)
+            hz = 1;
+        xe::gpu::sh_vsync_hz = uint32_t(hz + 0.5);
+        xe::gpu::sh_vsync_period_ns = int64_t(1e9 / hz);
         // One present per vblank (above 30 FPS): a late frame goes out at once
         // instead of waiting a whole extra vblank. SH_NO_ADAPTIVE_VBLANK=1 turns it off.
         static const bool off = std::getenv("SH_NO_ADAPTIVE_VBLANK") != nullptr;
@@ -2425,6 +2428,26 @@ namespace sh::renderer
     }
 
     uint32_t EarlyVblanks() { return xe::gpu::sh_early_vblanks.load(std::memory_order_relaxed); }
+
+    void SetPresentInterval(uint32_t n)
+    {
+        if (xe::ui::sh_present_interval.exchange(n) == n)
+            return;
+        char text[128];
+        if (n)
+            std::snprintf(text, sizeof(text), "Frame pacing: each frame shown for exactly %u refreshes of the display", n);
+        else
+            std::snprintf(text, sizeof(text), "Frame pacing: frames presented as soon as they are ready");
+        sh::renderer_host::Log(text);
+    }
+
+    bool PacingBins(int what, uint32_t bins[64])
+    {
+        auto& src = what ? xe::gpu::sh_flip_interval_ms : xe::gpu::sh_swap_interval_ms;
+        for (int i = 0; i < 64; i++)
+            bins[i] = src[i].load(std::memory_order_relaxed);
+        return true;
+    }
 
     bool VideoMemory(uint64_t& usedMB, uint64_t& budgetMB)
     {

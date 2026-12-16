@@ -1558,10 +1558,11 @@ namespace
                 SendMessageW(Item(kAsyncShaders), BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(Item(kShaderPreload), BM_SETCHECK, BST_CHECKED, 0);
                 SendMessageW(Item(kShaderCache), BM_SETCHECK, BST_CHECKED, 0);
+                SendMessageW(Item(kVsync), BM_SETCHECK, BST_CHECKED, 0);   // even frame pacing on 120 Hz screens
                 s_ini.Set("gpu_wait", 1);
                 SaveSettings();
-                MessageBoxW(s_window, L"Handheld settings applied: 720p upscaled with AMD FSR, FXAA, 40 FPS, "
-                            L"shaders built before play.",
+                MessageBoxW(s_window, L"Handheld settings applied: 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on "
+                            L"(even frame pacing on 120 Hz screens), shaders built before play.",
                             L"Handheld preset", MB_OK | MB_ICONINFORMATION);
                 return 0;
             case kSaves:

@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.0.4: playable from start to finish.** The game runs natively with:
+**1.0.5: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -45,6 +45,7 @@ nothing derived from the game is ever committed.
 - **1.0.3: Handheld preset** (launcher and F1) for ROG Ally-class handhelds: 720p upscaled with AMD FSR, FXAA, 40 FPS, shaders built before play. 40 FPS is also in both frame rate lists.
 - **1.0.3:** fixed models that could turn see-through or break apart until a restart (the GPU kept stale data), and idle game threads no longer keep CPU cores busy.
 - **1.0.4:** Setup works on PCs that have LLVM installed but not Visual Studio's C++ tools.
+- **1.0.5: Smooth 40 FPS on handhelds and TVs (frame pacing).** With V-Sync on and a frame rate that divides the screen's refresh rate (40 at 120 Hz, 30 or 60 at 60 Hz), every frame now stays on screen for the same time. Before, frames were shown for 2, 3 or 4 refreshes in turn, which looked choppy on fixed-refresh screens such as the ROG Ally X even at a steady 40 FPS. The Handheld preset now turns V-Sync on as well (from the next start).
 
 Problems: press **Report a bug...** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.

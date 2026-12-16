@@ -42,9 +42,16 @@ namespace sh::renderer
     // Hides the cursor over the game window while the mouse aims (any thread).
     void SetCursorHidden(bool hidden);
     // Guest vblank rate (60 Hz normally).
-    void SetVsyncRate(uint32_t hz);
+    void SetVsyncRate(double hz);   // fractional for frame pacing (79.936 at 119.88 Hz)
     // Vblanks released early for a late frame so far (adaptive vblank).
     uint32_t EarlyVblanks();
+    // Frame pacing counters (1 ms bins, the last is 63 ms and longer) since the
+    // start: what = 0 for the swaps (each frame handed to the host), 1 for the
+    // guest flips (the vblank that shows it). False without the renderer.
+    bool PacingBins(int what, uint32_t bins[64]);
+    // Frame pacing: show each frame for exactly n refreshes of the display
+    // (sync interval n, 1..4), or 0 to present each frame at once.
+    void SetPresentInterval(uint32_t n);
     // Copy render-to-texture results back into guest memory (Fracture kit recolouring).
     void SetResolveReadback(bool on);
     // GPU time so far in microseconds per kind of work (draws, render target
