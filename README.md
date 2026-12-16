@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.0.6: playable from start to finish.** The game runs natively with:
+**1.0.7: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -46,6 +46,7 @@ nothing derived from the game is ever committed.
 - **1.0.3:** fixed models that could turn see-through or break apart until a restart (the GPU kept stale data), and idle game threads no longer keep CPU cores busy.
 - **1.0.4:** Setup works on PCs that have LLVM installed but not Visual Studio's C++ tools.
 - **1.0.5: Smooth 40 FPS on handhelds and TVs (frame pacing).** With V-Sync on and a frame rate that divides the screen's refresh rate (40 at 120 Hz, 30 or 60 at 60 Hz), every frame now stays on screen for the same time. Before, frames were shown for 2, 3 or 4 refreshes in turn, which looked choppy on fixed-refresh screens such as the ROG Ally X even at a steady 40 FPS. The Handheld preset now turns V-Sync on as well (from the next start).
+- **1.0.7:** No more automatic screenshots: the game no longer saves a picture of the screen every 5 seconds next to the exe (several GB on some PCs, and a short hitch each time). You can delete the `frames` folder next to the game's exe.
 - **1.0.6: DLC and the PS3 mask.** The launcher's **Add DLC...** installs your own DLC (survival arenas and extra masks) and the PS3 version's exclusive mask from your own PS3 disc image - see [DLC and the PS3 mask](#dlc-and-the-ps3-mask).
 
 Problems: press **Report a bug...** in the launcher, or attach the newest
