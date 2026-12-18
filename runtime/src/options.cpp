@@ -217,6 +217,9 @@ namespace sh::options
 #endif
             std::fprintf(f, "# vibration: controller rumble on (1) or off (0)\n");
             std::fprintf(f, "vibration = %d\n", s_vibration.load());
+#if GAME_SH
+            std::fprintf(f, "# god_mode: cheat - 1 = Rick takes no damage (launcher Cheats, F1 > Cheats)\n");
+#endif
             std::fprintf(f, "god_mode = %d\n", s_godMode.load());
             std::fprintf(f, "infinite_ammo = %d\n", s_infiniteAmmo.load());
 #if GAME_SH

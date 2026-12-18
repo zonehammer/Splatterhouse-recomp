@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.0.7: playable from start to finish.** The game runs natively with:
+**1.0.8: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -47,7 +47,53 @@ nothing derived from the game is ever committed.
 - **1.0.4:** Setup works on PCs that have LLVM installed but not Visual Studio's C++ tools.
 - **1.0.5: Smooth 40 FPS on handhelds and TVs (frame pacing).** With V-Sync on and a frame rate that divides the screen's refresh rate (40 at 120 Hz, 30 or 60 at 60 Hz), every frame now stays on screen for the same time. Before, frames were shown for 2, 3 or 4 refreshes in turn, which looked choppy on fixed-refresh screens such as the ROG Ally X even at a steady 40 FPS. The Handheld preset now turns V-Sync on as well (from the next start).
 - **1.0.7:** No more automatic screenshots: the game no longer saves a picture of the screen every 5 seconds next to the exe (several GB on some PCs, and a short hitch each time). You can delete the `frames` folder next to the game's exe.
+- **1.0.8:** **God mode** cheat (launcher and F1 > Cheats), and the F1 menu works with a controller (hold Back + Start).
 - **1.0.6: DLC and the PS3 mask.** The launcher's **Add DLC...** installs your own DLC (survival arenas and extra masks) and the PS3 version's exclusive mask from your own PS3 disc image - see [DLC and the PS3 mask](#dlc-and-the-ps3-mask).
+
+## Features
+
+Every option is in the launcher (before you play) and in the in-game settings overlay (**F1**, or hold
+**Back + Start** on a controller), and both write the same `splatterhouse.ini`.
+
+**Display**
+- **Frame rate**: 30 (original), 40 (handheld), 60, 120, 144, 165, 240, 360 or your monitor's rate. Menus and Bink videos stay at 30.
+- **Resolution**: 720p (original), 1440p or 2160p (4K).
+- **Borderless fullscreen**, **Show FPS counter**, **Remember window size and position**.
+- **Videos at 30 FPS** and **Skip intro movies**.
+- **Language**: automatic (Windows), English, Deutsch, Français, Español or Italiano.
+
+**Graphics**
+- **Scaling**: bilinear, AMD CAS (sharpen), AMD FSR (upscale) or NVIDIA NIS (upscale), with an **NIS sharpness** slider.
+- **Anti-aliasing**: off, FXAA, FXAA (extreme) or SMAA.
+- **16x texture filtering** and **V-Sync** (turn it off for G-Sync / FreeSync).
+- **Monitor** to play on.
+- **Handheld preset**: 720p with FSR, FXAA, 40 FPS, V-Sync on and shaders built before play, for ROG Ally-class handhelds.
+
+**Controls**
+- **Mouse aim** (WASD + mouse), **Invert Y** and **Mouse sensitivity**.
+- **Key / mouse...**: rebind every key and mouse button.
+- **Vibration** on or off.
+- **Field of view**: 50-250% of the game's own.
+- **Ultrawide**: the game renders at your screen's shape (21:9, 32:9); the HUD stays 16:9.
+- **Button prompts**: automatic (your device), Xbox, PlayStation or keyboard / mouse.
+- **Camera speed (experimental)**: left/right presets (Off, 300%, 600%, 1200%, 2400%) and an up/down slider (25-200%).
+
+**Cheats** (launcher Cheats row, F1 > Cheats)
+- **God mode**: Rick takes no damage. It turns on the game's own "take no damage" switch, and works at once.
+
+**Picture**
+- **Brightness**, **Contrast**, **Gamma** and **Colour** sliders.
+- **Screen filter**: off, Gritty grain, Horror (drained, blood red kept), Comic, Old film (sepia) or CRT, with a **Strength** slider.
+
+**Other**
+- **Shader cache**, **Don't wait for new shaders** and **Build all cached shaders before starting**.
+- **Achievement pop-ups** and **Back up saves at start**.
+- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **Add DLC...**: your own DLC and the PS3 mask.
+- **Check for updates**, **Report a bug...**, **Controller test...** and **Achievements...**.
+
+**F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
+stick move, A selects, B goes back or closes, LB / RB change tab, left / right change sliders and lists,
+the right stick scrolls.
 
 Problems: press **Report a bug...** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
@@ -63,7 +109,7 @@ Problems: press **Report a bug...** in the launcher, or attach the newest
 | Grab (B) | F or middle mouse |
 | LB / RB / LT / RT | Q / E / Z / C |
 | Start / Back | Enter / Backspace |
-| Settings overlay | F1 |
+| Settings overlay | F1 (controller: hold Back + Start) |
 
 ## Installing (Windows 10/11, 64-bit)
 

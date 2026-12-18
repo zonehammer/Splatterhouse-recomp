@@ -1,4 +1,4 @@
-// SplatterhouseRecomp host: boots the recompiled Fracture executable.
+// SplatterhouseRecomp host: boots the recompiled Splatterhouse executable.
 //
 //   SplatterhouseRecomp [--game <dir>] [--hdd <dir>] [--log <file>] [--selftest]
 //

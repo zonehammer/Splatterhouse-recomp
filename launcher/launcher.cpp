@@ -1,4 +1,4 @@
-// Fracture Launcher: a small settings window that edits splatterhouse.ini (the same file the
+// Splatterhouse Launcher: a small settings window that edits splatterhouse.ini (the same file the
 // in-game F1 overlay uses) and starts SplatterhouseRecomp.exe. Plain Win32 controls, no
 // dependencies. Keys it doesn't know are kept as they are.
 #ifndef UNICODE
@@ -120,7 +120,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc,
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -492,7 +492,7 @@ namespace
             s_banner = DecodeBanner(DashboardBackground(), true, S(kBannerWidth), S(kBannerHeight));
         if (!s_banner)
         {
-            // Fracture's disc has no dashboard art: the launcher's own, drawn here.
+            // No dashboard art from the disc: the launcher's own, drawn here.
             HICON icon = HICON(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1), IMAGE_ICON, S(256), S(256), 0));
             s_banner = sh::theme::MakeBanner(S(kBannerWidth), S(kBannerHeight), icon, L"RECOMPILED");
             if (icon)
@@ -567,6 +567,7 @@ namespace
         s_ini.Set("button_prompts", Selected(kPrompts));
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
+        s_ini.Set("god_mode", Checked(kGodMode));
         s_ini.Set("shader_cache", Checked(kShaderCache));
         s_ini.Set("video_mode", Checked(kVideoMode));
         s_ini.Set("achievement_popups", Checked(kPopups));
@@ -603,7 +604,7 @@ namespace
     }
 
     // ---- Saves: back up and import ----
-    // The saves are game\hdd\content\4E4D07F0\00000001 (Fracture's save
+    // The saves are game\hdd\content\4E4D07F0\00000001 (Splatterhouse's save
     // packages, e.g. PROFILE.PRF, each a folder plus a .name file), the
     // achievements game\hdd\achievements.ini. Xenia keeps the same
     // 4E4D07F0\00000001 folder under content\<profile id>.
@@ -611,7 +612,7 @@ namespace
 
     bool SameName(const fs::path& p, const wchar_t* name) { return _wcsicmp(p.filename().c_str(), name) == 0; }
 
-    // Fracture's save folder: 4E4D07F0\00000001 with something in it.
+    // Splatterhouse's save folder: 4E4D07F0\00000001 with something in it.
     bool IsSaveDir(const fs::path& dir)
     {
         std::error_code ec;
@@ -1567,6 +1568,9 @@ namespace
         Label(L"Button prompts", 22, 348);
         Combo(kPrompts, 136, 346, 190, { L"Automatic (your device)", L"Xbox", L"PlayStation", L"Keyboard / mouse" },
               clampIni("button_prompts", 0, 0, 3));
+        // Cheats (sh_cheats.cpp in the game; the same tick boxes are on F1 > Cheats).
+        Label(L"Cheats", 22, 380);
+        Check(kGodMode, L"God mode (Rick takes no damage)", 136, 378, ini.Get("god_mode", 0) != 0, 196);
 
         // Other
         Group(L"Other", 350, 210, 330, 198);
