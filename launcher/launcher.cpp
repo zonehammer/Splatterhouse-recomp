@@ -120,7 +120,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode,
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedValue, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch,
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -568,6 +568,7 @@ namespace
         s_ini.Set("mouse_invert_y", Checked(kInvertY));
         s_ini.Set("vibration", Checked(kVibration));
         s_ini.Set("god_mode", Checked(kGodMode));
+        s_ini.Set("adaptive_watch", Checked(kAdaptiveWatch));
         s_ini.Set("shader_cache", Checked(kShaderCache));
         s_ini.Set("video_mode", Checked(kVideoMode));
         s_ini.Set("achievement_popups", Checked(kPopups));
@@ -1551,6 +1552,8 @@ namespace
         FillMonitors(Make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, 420, 142, 246, 200, kMonitor),
                      ini.GetString("monitor", ""));
         Make(L"BUTTON", L"Handheld preset", BS_PUSHBUTTON | WS_TABSTOP, 362, 170, 150, 24, kHandheld);
+        // The same setting as F1 > Performance > Fast memory tracking.
+        Check(kAdaptiveWatch, L"Fast memory tracking", 520, 172, ini.Get("adaptive_watch", 1) != 0, 150);
 
         // Controls
         Group(L"Controls", 10, 210, 330, 198);
