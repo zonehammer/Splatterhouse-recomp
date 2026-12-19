@@ -177,6 +177,10 @@ if(WIN32)
     target_include_directories(SplatterhouseLauncher PRIVATE ${SH_VERSION_INCLUDE} ${CMAKE_SOURCE_DIR}/runtime/src
                                ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party/stb)   # stb_image.h: zlib for ps3mask.h
     target_link_libraries(SplatterhouseLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi)
+    if(SH_HAVE_SDL)   # controllers in the launcher, as in the game
+        target_link_libraries(SplatterhouseLauncher PRIVATE SDL2::SDL2-static)
+        target_compile_definitions(SplatterhouseLauncher PRIVATE LAUNCHER_HAVE_SDL=1)
+    endif()
     # Icon: launcher/game.ico, or your own launcher/launcher.ico (not in git) instead.
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/launcher/launcher.ico)
         set_source_files_properties(launcher/launcher.rc PROPERTIES COMPILE_DEFINITIONS SH_LAUNCHER_ICON

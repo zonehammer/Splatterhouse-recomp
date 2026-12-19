@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.1.0: playable from start to finish.** The game runs natively with:
+**1.1.1: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -36,6 +36,7 @@ nothing derived from the game is ever committed.
 
 **What's new since 1.0.0**
 
+- **1.1.1: controller support is back in the launcher.** The updated launcher in 1.1.0 removed it by accident. D-pad or left stick moves, **A** selects, **B** goes back, **LB / RB** change section and **Start** plays.
 - **1.1.0: a new look.** The F1 menu and the launcher are redrawn in the style of the game's own menus: torn lettering, blood slashes and a help box for every option. Both have the same sections, and both fit a 1280x720 screen. The F1 menu can also put every option back to its default.
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
 - **Borderless fullscreen**, and the window remembers its size and position.

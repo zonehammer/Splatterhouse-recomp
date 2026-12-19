@@ -36,6 +36,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "pad.h"   // needs the standard headers and NOMINMAX from above
 
 namespace fs = std::filesystem;
 
@@ -524,6 +525,8 @@ namespace
             DeleteObject(art);
     }
 
+    std::wstring s_padGuide;   // what the controller's buttons do, while one is connected
+
     void UpdateStatus()
     {
         std::wstring text;
@@ -531,6 +534,8 @@ namespace
             text = L"SplatterhouseRecomp.exe is missing - the launcher must be next to it.";
         else if (s_gameDir.empty())
             text = L"Game files not found: put your extracted disc in game\\extracted (with default.xex).";
+        else if (!s_padGuide.empty())
+            text = s_padGuide;
         else
             text = L"Game files: " + s_gameDir.wstring();
         SetWindowTextW(Item(kStatus), text.c_str());
@@ -1619,6 +1624,37 @@ namespace
         UpdateStatus();
     }
 
+    // The controller (pad.h): what this window does with the buttons.
+    void StartPad()
+    {
+        launcher_pad::Host pad;
+        pad.window = s_window;
+        pad.testText = kPadText;
+        pad.tabEnter = VK_DOWN;
+        pad.lit = [] { return sh::ui::s_lit; };
+        pad.tab = [] { return Item(kTabFirst + s_section); };
+        pad.section = [](int by) {
+            const int count = int(s_sections.size());
+            ShowSection((s_section + by + count) % count);
+            SetFocus(Item(kTabFirst + s_section));
+        };
+        pad.play = [] {
+            if (IsWindowEnabled(Item(kPlay)))
+                PostMessageW(s_window, WM_COMMAND, kPlay, 0);
+        };
+        pad.menuAt = [] {
+            HWND row = GetFocus();
+            const bool ours = row && GetParent(row) == s_window;
+            sh::ui::RowData* d = ours ? sh::ui::Data(row) : nullptr;
+            return d && d->kind == sh::ui::Kind::List ? d->value : 0;
+        };
+        pad.changed = [](bool connected, bool playstation) {
+            s_padGuide = launcher_pad::Guide(connected, playstation);
+            UpdateStatus();
+        };
+        launcher_pad::Start(std::move(pad));
+    }
+
     LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
         switch (msg)
@@ -1811,6 +1847,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         LocalFree(argv);
     }
 
+    StartPad();
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0))
     {
@@ -1820,5 +1857,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             DispatchMessageW(&msg);
         }
     }
+    launcher_pad::Stop();
     return 0;
 }
