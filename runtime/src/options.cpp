@@ -18,6 +18,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #if GAME_SH
 namespace sh::game { void ApplyFrameRate(); }
@@ -37,6 +38,7 @@ namespace sh::options
         std::atomic<bool> s_inCutscene{ false };
         std::atomic<int> s_videoMode{ 1 };
         int s_scale = 1, s_scaleRunning = 1;
+        bool s_widescreenRunning = false;   // as this run started (a change needs a restart)
         std::atomic<int> s_aa{ 0 }, s_filter{ 0 }, s_fullscreen{ 0 }, s_showFps{ 0 }, s_sharpness{ 50 }, s_filmGrain{ 100 }, s_fov{ 90 }, s_widescreen{ 0 }, s_widescreenHud{ 1 }, s_hideBorders{ 0 }, s_vsync{ 0 }, s_buttonPrompts{ 0 }, s_mouseAim{ 1 }, s_mouseSens{ 50 }, s_mouseInvert{ 0 }, s_mouseDirect{ 1 }, s_mouseNative{ 1 }, s_skipIntro{ 1 }, s_musicMode{ 0 }, s_musicVolume{ 80 }, s_musicShuffle{ 1 }, s_outfit{ 0 }, s_hair{ 0 }, s_skin{ 0 }, s_brightness{ 0 }, s_contrast{ 100 }, s_gamma{ 100 }, s_saturation{ 100 }, s_aniso{ 1 }, s_autoBackup{ 1 }, s_shaderCache{ 1 }, s_asyncShaders{ 1 }, s_shaderPreload{ 0 }, s_adaptiveWatch{ 1 }, s_refreshGpuMemory{ 0 }, s_gpuWait{ 1 }, s_rov{ 0 }, s_vibration{ 1 }, s_achievementPopups{ 1 }, s_godMode{ 0 }, s_infiniteAmmo{ 0 }, s_cameraFov{ GAME_FR ? 52 : GAME_SH ? 100 : 65 }, s_effects30{ 1 }, s_motionBlur{ 1 }, s_depthOfField{ 1 }, s_cameraShake{ 1 }, s_language{ 0 }, s_cameraSpeed{ 100 }, s_cameraSpeedV{ 100 };
         std::atomic<int> s_screenFilter{ 0 }, s_screenFilterStrength{ 100 }, s_rememberWindow{ 1 }, s_winX{ 0 }, s_winY{ 0 }, s_winW{ 0 }, s_winH{ 0 };
         // splatterhouse.ini lives next to the exe, where the launcher edits it - not in
@@ -184,9 +186,8 @@ namespace sh::options
         }
     }
 
-    void Save()
+    static void WriteTo(FILE* f)
     {
-        if (FILE* f = std::fopen(kFile, "w"))
         {
             std::fprintf(f, "# Splatterhouse Recomp options (F1 in game opens the settings overlay)\n");
             std::fprintf(f, "# fps: 30 (the game's own) up to 360, or 0 = match the monitor's refresh rate - F6 cycles in game\n");
@@ -358,8 +359,86 @@ namespace sh::options
             std::fprintf(f, "# screen_filter: 0 off, 1 gritty grain, 2 horror (drained colour, red kept), 3 comic, 4 old film, 5 CRT; strength 0-100\n");
             std::fprintf(f, "screen_filter = %d\nscreen_filter_strength = %d\n", s_screenFilter.load(), s_screenFilterStrength.load());
             std::fprintf(f, "show_fps = %d\n", s_showFps.load());
+        }
+    }
+
+    void Save()
+    {
+        if (FILE* f = std::fopen(kFile, "w"))
+        {
+            WriteTo(f);
             std::fclose(f);
         }
+    }
+
+    namespace
+    {
+        std::string s_defaults;   // the options as written before splatterhouse.ini is read
+
+        std::string WrittenText()
+        {
+            std::string text;
+            if (FILE* t = std::tmpfile())
+            {
+                WriteTo(t);
+                std::rewind(t);
+                char buf[1024];
+                size_t n;
+                while ((n = std::fread(buf, 1, sizeof(buf), t)) > 0)
+                    text.append(buf, n);
+                std::fclose(t);
+            }
+            return text;
+        }
+
+        std::vector<std::string> Lines(const std::string& text)
+        {
+            std::vector<std::string> out;
+            size_t at = 0;
+            while (at < text.size())
+            {
+                size_t nl = text.find('\n', at);
+                if (nl == std::string::npos)
+                    nl = text.size();
+                out.push_back(text.substr(at, nl - at));
+                at = nl + 1;
+            }
+            return out;
+        }
+    }
+
+    // F1 "Reset to defaults" : every option back to its default, except
+    // key and mouse bindings, the window / display and the graphics card's resolution,
+    // anti-aliasing and filter (chosen for it at the first start).
+    void ResetDefaults()
+    {
+        if (s_defaults.empty())
+            return;
+        std::vector<std::string> def = Lines(s_defaults), cur = Lines(WrittenText());
+        if (def.size() != cur.size())
+        {
+            Log("Options: reset to defaults skipped (%zu / %zu lines)", def.size(), cur.size());
+            return;
+        }
+        static const char* kKeep[] = { "key_", "mouse_left", "mouse_right", "mouse_middle", "mouse_back", "mouse_forward", "monitor", "music_folder", "fullscreen", "remember_window", "window_",
+                                       "resolution_scale", "antialiasing", "filter " , "filter=" };
+        std::string text;
+        for (size_t i = 0; i < def.size(); i++)
+        {
+            bool keep = false;
+            for (const char* k : kKeep)
+                keep |= cur[i].rfind(k, 0) == 0;
+            text += (keep ? cur[i] : def[i]) + "\n";
+        }
+        if (FILE* f = std::fopen(kFile, "w"))
+        {
+            std::fputs(text.c_str(), f);
+            std::fclose(f);
+        }
+        Load();
+        ApplyFps();
+        Save();
+        Log("Options: reset to defaults");
     }
 
     // Handheld PCs (Ryzen Z1 Extreme class: ROG Ally, Legion Go): 720p upscaled
@@ -383,6 +462,9 @@ namespace sh::options
 
     void Load()
     {
+        const bool starting = s_defaults.empty();   // false: ResetDefaults, with the game running
+        if (starting)
+            s_defaults = WrittenText();
         FILE* f = std::fopen(kFile, "r");
         if (!f)
         {
@@ -545,8 +627,12 @@ namespace sh::options
             s_fps = Valid(std::atoi(v));
         if (const char* v = std::getenv("SH_RES_SCALE"))
             s_scale = Clamp(std::atoi(v), 1, 3);
-        s_scaleRunning = s_scale;
-        renderer::SetResolutionScale(uint32_t(s_scale));
+        if (starting)
+        {
+            s_scaleRunning = s_scale;
+            s_widescreenRunning = s_widescreen != 0;
+            renderer::SetResolutionScale(uint32_t(s_scale));
+        }
         if (const char* v = std::getenv("SH_GPU_WAIT"))
             s_gpuWait = std::atoi(v) != 0;
         if (const char* v = std::getenv("SH_ADAPTIVE_WATCH"))
@@ -621,6 +707,7 @@ namespace sh::options
 
     int ResolutionScale() { return s_scale; }
     int RunningResolutionScale() { return s_scaleRunning; }
+    bool RunningWidescreen() { return s_widescreenRunning; }
     void SetResolutionScale(int scale) { s_scale = Clamp(scale, 1, 3); Save(); }
 
     int Antialiasing() { return s_aa; }

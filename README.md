@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.0.8: playable from start to finish.** The game runs natively with:
+**1.1.0: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -36,6 +36,7 @@ nothing derived from the game is ever committed.
 
 **What's new since 1.0.0**
 
+- **1.1.0: a new look.** The F1 menu and the launcher are redrawn in the style of the game's own menus: torn lettering, blood slashes and a help box for every option. Both have the same sections, and both fit a 1280x720 screen. The F1 menu can also put every option back to its default.
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
 - **Borderless fullscreen**, and the window remembers its size and position.
 - **Camera speed (experimental)**: left/right presets (Off, Lowest 300%, Low 600%, Medium 1200%, High 2400%) and an up/down slider (25-200%).
@@ -55,6 +56,8 @@ nothing derived from the game is ever committed.
 Every option is in the launcher (before you play) and in the in-game settings overlay (**F1**, or hold
 **Back + Start** on a controller), and both write the same `splatterhouse.ini`.
 
+The sections are General, Display, Graphics, Performance, Controls and Cheats, in both.
+
 **Display**
 - **Frame rate**: 30 (original), 40 (handheld), 60, 120, 144, 165, 240, 360 or your monitor's rate. Menus and Bink videos stay at 30.
 - **Resolution**: 720p (original), 1440p or 2160p (4K).
@@ -67,18 +70,18 @@ Every option is in the launcher (before you play) and in the in-game settings ov
 - **Anti-aliasing**: off, FXAA, FXAA (extreme) or SMAA.
 - **16x texture filtering** and **V-Sync** (turn it off for G-Sync / FreeSync).
 - **Monitor** to play on.
-- **Handheld preset**: 720p with FSR, FXAA, 40 FPS, V-Sync on and shaders built before play, for ROG Ally-class handhelds.
+- **Handheld preset** (at the foot of the launcher and the F1 menu): 720p with FSR, FXAA, 40 FPS, V-Sync on and shaders built before play, for ROG Ally-class handhelds.
 
 **Controls**
 - **Mouse aim** (WASD + mouse), **Invert Y** and **Mouse sensitivity**.
-- **Key / mouse...**: rebind every key and mouse button.
+- **Key bindings**: rebind every key and mouse button.
 - **Vibration** on or off.
 - **Field of view**: 50-250% of the game's own.
-- **Ultrawide**: the game renders at your screen's shape (21:9, 32:9); the HUD stays 16:9.
+- **Widescreen / ultrawide**: the game renders at your screen's shape (21:9, 32:9); the HUD stays 16:9.
 - **Button prompts**: automatic (your device), Xbox, PlayStation or keyboard / mouse.
 - **Camera speed (experimental)**: left/right presets (Off, 300%, 600%, 1200%, 2400%) and an up/down slider (25-200%).
 
-**Cheats** (launcher Cheats row, F1 > Cheats)
+**Cheats**
 - **God mode**: Rick takes no damage. It turns on the game's own "take no damage" switch, and works at once.
 
 **Picture**
@@ -88,14 +91,13 @@ Every option is in the launcher (before you play) and in the in-game settings ov
 **Other**
 - **Shader cache**, **Don't wait for new shaders** and **Build all cached shaders before starting**.
 - **Achievement pop-ups** and **Back up saves at start**.
-- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **Add DLC...**: your own DLC and the PS3 mask.
-- **Check for updates**, **Report a bug...**, **Controller test...** and **Achievements...**.
+- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **DLC**: your own DLC and the PS3 mask.
+- Launcher: **Updates**, **Report a bug**, **Controller test** and **Achievements**.
 
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
-stick move, A selects, B goes back or closes, LB / RB change tab, left / right change sliders and lists,
-the right stick scrolls.
+stick move, left / right change an option, A selects, LB / RB change section, B closes the menu.
 
-Problems: press **Report a bug...** in the launcher, or attach the newest
+Problems: use **Help > Report a bug** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
 
 ### Default keyboard controls
@@ -124,12 +126,12 @@ You need your own Splatterhouse disc image (tested with *Splatterhouse (USA, Eur
 3. Start **Splatterhouse Recompiled** from the desktop shortcut: the launcher has the settings,
    then press **Play**. In game, F1 opens the settings overlay.
 
-The launcher's **Check for updates** / **Update now** gets and builds new releases; your
+The launcher's **Help > Updates** gets and builds new releases; your
 saves and settings stay.
 
 ### DLC and the PS3 mask
 
-The launcher's **Add DLC...** button (under Other) installs downloadable content from your own copies:
+The launcher's **General > DLC** button installs downloadable content from your own copies:
 
 - **Xbox 360 DLC** (the survival arenas and the extra masks): pick the DLC package files from your
   Xbox 360's `Content\0000000000000000\4E4D07F0\00000002` folder. Several can be picked at once.

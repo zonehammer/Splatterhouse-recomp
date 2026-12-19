@@ -3,10 +3,12 @@
 // gore. Names below still say "lava" for the accent colour (kept from Fracture).
 //
 // Plain Win32: dark title bar (DWM), colours for statics / combo lists through
-// WM_CTLCOLOR*, buttons, checkboxes and sliders drawn here through
-// NM_CUSTOMDRAW, combo boxes in Windows' own dark style, and a banner drawn
-// in code (stone, glowing cracks, the title) - nothing from the game.
+// WM_CTLCOLOR*, buttons (brush strokes, blood.h), checkboxes and sliders drawn here
+// through NM_CUSTOMDRAW, combo boxes in Windows' own dark style. The launcher's main
+// window is painted by blood_ui.h. Nothing here comes from the game.
 #pragma once
+
+#include "blood.h"
 
 #include <windows.h>
 #include <commctrl.h>
@@ -18,13 +20,14 @@
 #include <cwchar>
 #include <cwctype>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <vector>
 
 namespace sh::theme
 {
-    constexpr COLORREF kBg = RGB(13, 11, 11);          // black stone
-    constexpr COLORREF kPanel = RGB(27, 22, 22);       // a section's stone
+    constexpr COLORREF kBg = RGB(10, 3, 3);            // the dark
+    constexpr COLORREF kPanel = RGB(20, 8, 8);         // a section
     constexpr COLORREF kEdge = RGB(74, 38, 38);        // borders, slider track (dried blood)
     constexpr COLORREF kHover = RGB(46, 30, 30);
     constexpr COLORREF kText = RGB(236, 228, 224);
@@ -135,6 +138,39 @@ namespace sh::theme
         }
         SelectObject(dc, oldFont);
         DeleteObject(bold);
+    }
+
+    // ---- The screen ----
+    // Everything fits on it, down to 1280 x 720 with a taskbar, whatever Windows' scaling.
+    struct Screen
+    {
+        int w, h;        // room for a window's inside
+        double scale;    // Windows' scaling (1 = 100%)
+        double fit;      // the same, or less so that a window of needW x needH fits
+        HFONT font;      // the message font, to match `fit`
+    };
+    inline Screen FitScreen(int needW, int needH)
+    {
+        HDC dc = GetDC(nullptr);
+        const double real = GetDeviceCaps(dc, LOGPIXELSY) / 96.0;
+        ReleaseDC(nullptr, dc);
+        RECT work{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+        const int border = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+        Screen s{ int(work.right - work.left), int(work.bottom - work.top), real, real, nullptr };
+        // LAUNCHER_TEST_SCREEN=1280x672@150: as if this were the screen, to check small ones.
+        wchar_t test[64] = {};
+        int w = 0, h = 0, percent = 0;
+        if (GetEnvironmentVariableW(L"LAUNCHER_TEST_SCREEN", test, 64) && std::swscanf(test, L"%dx%d@%d", &w, &h, &percent) == 3 && percent > 0)
+            s = { w, h, percent / 100.0, percent / 100.0, nullptr };
+        s.w -= int(border * 2 * s.scale / real);
+        s.h -= int((GetSystemMetrics(SM_CYCAPTION) + border * 2) * s.scale / real);
+        s.fit = std::min({ s.scale, double(s.w) / needW, double(s.h) / needH });
+        NONCLIENTMETRICSW ncm{ sizeof(ncm) };
+        SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0);
+        ncm.lfMessageFont.lfHeight = LONG(std::lround(ncm.lfMessageFont.lfHeight * s.fit / real));
+        s.font = CreateFontIndirectW(&ncm.lfMessageFont);
+        return s;
     }
 
     // ---- Window chrome ----
@@ -253,18 +289,29 @@ namespace sh::theme
              focus = cd.uItemState & CDIS_FOCUS, disabled = cd.uItemState & CDIS_DISABLED;
         bool primary = GetPropW(button, L"frPrimary") != nullptr;
         FillRect(dc, &r, Brush(BackOf(button)));
-        if (primary && !disabled)
+        // A brush stroke, its edges broken like the F1 menu's.
+        const int w = r.right - r.left, h = r.bottom - r.top;
+        if (w > 4 && h > 4)
         {
-            COLORREF top = down ? kLavaDeep : hot ? RGB(236, 40, 34) : RGB(196, 20, 18);
-            COLORREF bottom = down ? RGB(60, 2, 2) : hot ? RGB(140, 8, 8) : RGB(112, 4, 4);
-            FillGradient(dc, r, top, bottom);
-            Frame(dc, r, hot ? RGB(255, 226, 160) : RGB(120, 30, 0));
-        }
-        else
-        {
-            RECT in = r;
-            FillRect(dc, &in, Brush(disabled ? kPanel : down ? RGB(70, 38, 18) : hot ? kHover : RGB(38, 34, 31)));
-            Frame(dc, r, disabled ? kEdge : (hot || focus) ? kLava : kEdge);
+            static std::map<std::pair<int, int>, blood::Mask> strokes;
+            blood::Mask& m = strokes[{ w, h }];
+            if (!m.w)
+                m = blood::Brush(w, h, 200, 1.25f);
+            const COLORREF back = BackOf(button), ink = disabled ? RGB(44, 30, 30) : down ? RGB(150, 6, 4) : hot || focus ? RGB(226, 12, 8)
+                                                      : primary ? RGB(190, 10, 8) : RGB(112, 5, 5);
+            std::vector<uint32_t> px(size_t(w) * h);
+            for (size_t i = 0; i < px.size(); i++)
+            {
+                const COLORREF c = Mix(back, ink, m.a[i]);
+                px[i] = uint32_t(GetBValue(c)) | uint32_t(GetGValue(c)) << 8 | uint32_t(GetRValue(c)) << 16;
+            }
+            BITMAPINFO bi{};
+            bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            SetDIBitsToDevice(dc, r.left, r.top, w, h, 0, 0, 0, h, px.data(), &bi, DIB_RGB_COLORS);
         }
         wchar_t text[128] = {};
         GetWindowTextW(button, text, 128);
@@ -411,80 +458,9 @@ namespace sh::theme
         return true;
     }
 
-    // ---- Banner: cracked stone, lava in the cracks, the title ----
+    // ---- Lettering as a greyscale picture (blood_ui.h tears it) ----
     namespace detail
     {
-        inline uint32_t Hash(int x, int y, uint32_t seed)
-        {
-            uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + seed * 2246822519u;
-            h = (h ^ (h >> 13)) * 1274126177u;
-            return h ^ (h >> 16);
-        }
-        inline double Noise(double x, double y, uint32_t seed)
-        {
-            int xi = int(std::floor(x)), yi = int(std::floor(y));
-            double fx = x - xi, fy = y - yi;
-            auto v = [&](int a, int b) { return (Hash(xi + a, yi + b, seed) & 0xFFFF) / 65535.0; };
-            double sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-            double top = v(0, 0) + (v(1, 0) - v(0, 0)) * sx, bottom = v(0, 1) + (v(1, 1) - v(0, 1)) * sx;
-            return top + (bottom - top) * sy;
-        }
-        inline double Fbm(double x, double y, uint32_t seed)
-        {
-            double sum = 0, amp = 0.5, total = 0;
-            for (int o = 0; o < 5; o++)
-            {
-                sum += Noise(x, y, seed + o * 17) * amp;
-                total += amp;
-                x *= 2.03;
-                y *= 2.03;
-                amp *= 0.5;
-            }
-            return sum / total;
-        }
-        struct Rng
-        {
-            uint32_t s;
-            double Next()
-            {
-                s ^= s << 13;
-                s ^= s >> 17;
-                s ^= s << 5;
-                return (s & 0xFFFFFF) / double(0x1000000);
-            }
-        };
-        // Box blur, run three times (about a Gaussian).
-        inline void Blur(std::vector<float>& a, int w, int h, int radius)
-        {
-            if (radius < 1)
-                return;
-            std::vector<float> tmp(a.size());
-            for (int pass = 0; pass < 3; pass++)
-            {
-                for (int y = 0; y < h; y++)
-                {
-                    double sum = 0;
-                    for (int x = -radius; x <= radius; x++)
-                        sum += a[y * w + std::clamp(x, 0, w - 1)];
-                    for (int x = 0; x < w; x++)
-                    {
-                        tmp[y * w + x] = float(sum / (2 * radius + 1));
-                        sum += a[y * w + std::min(x + radius + 1, w - 1)] - a[y * w + std::max(x - radius, 0)];
-                    }
-                }
-                for (int x = 0; x < w; x++)
-                {
-                    double sum = 0;
-                    for (int y = -radius; y <= radius; y++)
-                        sum += tmp[std::clamp(y, 0, h - 1) * w + x];
-                    for (int y = 0; y < h; y++)
-                    {
-                        a[y * w + x] = float(sum / (2 * radius + 1));
-                        sum += tmp[std::min(y + radius + 1, h - 1) * w + x] - tmp[std::max(y - radius, 0) * w + x];
-                    }
-                }
-            }
-        }
         // White text on black in a w x h grey mask; returns the text's box.
         inline RECT TextMask(std::vector<float>& mask, int w, int h, const wchar_t* text, const wchar_t* const* faces,
                              int height, int weight, int spacing, int x, int y, bool centre)
@@ -541,232 +517,6 @@ namespace sh::theme
             DeleteDC(dc);
             return box;
         }
-    }
-
-    // A w x h banner (device pixels); icon drawn at the left if given.
-    inline HBITMAP MakeBanner(int w, int h, HICON icon, const wchar_t* subtitle)
-    {
-        using namespace detail;
-        const double k = h / 150.0;   // drawn for 150 px high, scaled
-        std::vector<float> r(size_t(w) * h), g(r.size()), b(r.size());
-
-        // Stone: warm dark grey with grain, darker at the edges.
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                double n = Fbm(x / (46.0 * k), y / (46.0 * k), 7);
-                double grain = Noise(x / (2.2 * k), y / (2.2 * k), 99) - 0.5;
-                double nx = (x - w * 0.5) / (w * 0.62), ny = (y - h * 0.45) / (h * 0.95);
-                double vignette = std::clamp(1.0 - (nx * nx + ny * ny) * 0.75, 0.25, 1.0);
-                double v = (14 + n * 40 + grain * 9) * vignette;
-                size_t i = size_t(y) * w + x;
-                r[i] = float(v * 1.08);
-                g[i] = float(v * 0.97);
-                b[i] = float(v * 0.90);
-            }
-
-        // Cracks: branching random walks out from the title, dark blood in them.
-        std::vector<float> core(r.size()), heat(r.size());
-        Rng rng{ 0x53504C41u };   // "SPLA"
-        struct Walker { double x, y, angle, width; int steps; };
-        std::vector<Walker> walkers;
-        // They start around the title and run outwards, as if it broke the stone.
-        const double cx = w * 0.55, cy = h * 0.45;
-        for (int i = 0; i < 8; i++)
-        {
-            double angle = (i / 8.0) * 6.2832 + rng.Next() * 0.6;
-            walkers.push_back({ cx + std::cos(angle) * w * 0.27, cy + std::sin(angle) * h * 0.42, angle,
-                                (1.3 + rng.Next() * 1.3) * k, int((50 + rng.Next() * 70) * k) });
-        }
-        auto stamp = [&](double cx, double cy, double width) {
-            int rad = int(width + 2);
-            for (int y = int(cy) - rad; y <= int(cy) + rad; y++)
-                for (int x = int(cx) - rad; x <= int(cx) + rad; x++)
-                {
-                    if (x < 0 || y < 0 || x >= w || y >= h)
-                        continue;
-                    double d = std::hypot(x - cx, y - cy);
-                    float v = float(std::clamp(width * 0.5 + 0.6 - d, 0.0, 1.0));
-                    size_t i = size_t(y) * w + x;
-                    core[i] = std::max(core[i], v);
-                }
-        };
-        for (size_t i = 0; i < walkers.size() && i < 60; i++)
-        {
-            Walker wk = walkers[i];
-            for (int s = 0; s < wk.steps; s++)
-            {
-                wk.angle += (rng.Next() - 0.5) * 0.9;
-                // Stamped every half pixel along the step, so the line is solid.
-                int sub = std::max(1, int(std::ceil(4.0 * k)));
-                double dx = std::cos(wk.angle) * 2.0 * k / sub, dy = std::sin(wk.angle) * 2.0 * k / sub;
-                for (int j = 0; j < sub; j++)
-                {
-                    wk.x += dx;
-                    wk.y += dy;
-                    stamp(wk.x, wk.y, wk.width);
-                }
-                wk.width *= 0.993;
-                if (wk.x < -10 || wk.y < -10 || wk.x > w + 10 || wk.y > h + 10 || wk.width < 0.35)
-                    break;
-                if (rng.Next() < 0.025 && walkers.size() < 60)
-                    walkers.push_back({ wk.x, wk.y, wk.angle + (rng.Next() < 0.5 ? -1 : 1) * (0.5 + rng.Next() * 0.7),
-                                        wk.width * 0.6, int(wk.steps * 0.5) });
-            }
-        }
-        heat = core;
-        Blur(heat, w, h, std::max(2, int(5 * k)));
-        for (size_t i = 0; i < r.size(); i++)
-        {
-            double glow = std::min(1.0, heat[i] * 1.8);
-            double c = core[i] * 0.85;
-            // The stone darkens at the lip of a crack, then the glow and the molten core.
-            double lip = std::min(1.0, heat[i] * 6.0) * (1 - c);
-            r[i] = float(r[i] * (1 - 0.55 * lip) + glow * 70 + c * 120);
-            g[i] = float(g[i] * (1 - 0.55 * lip) + glow * 2 + c * 6);
-            b[i] = float(b[i] * (1 - 0.55 * lip) + glow * 2 + c * 6);
-        }
-
-        // Title.
-        static const wchar_t* const kTitleFaces[] = { L"Bahnschrift SemiBold Condensed", L"Impact", L"Arial Black",
-                                                      L"Arial", nullptr };
-        std::vector<float> title(r.size(), 0.0f);
-        int titleHeight = int(h * 0.50);
-        int iconSize = icon ? int(h * 0.62) : 0;
-        int titleX = w / 2 + iconSize / 3;
-        RECT box = TextMask(title, w, h, L"SPLATTERHOUSE", kTitleFaces, titleHeight, FW_BOLD, int(5 * k), titleX,
-                            int(h * 0.12), true);
-        // Blood running off the letters: from the lowest inked pixel of some columns,
-        // a run that thins as it goes, ending in a drop.
-        {
-            Rng drip{ 0x44524950u };   // "DRIP"
-            int x = std::max(0, int(box.left));
-            while (x < std::min(w, int(box.right)))
-            {
-                int lowest = -1;
-                for (int y = std::min(h - 1, int(box.bottom) + 2); y >= int(box.top); y--)
-                    if (title[size_t(y) * w + x] > 0.6f) { lowest = y; break; }
-                if (lowest >= 0 && drip.Next() < 0.5)
-                {
-                    double len = (0.1 + drip.Next() * drip.Next() * 0.32) * h;
-                    double width = (1.6 + drip.Next() * 2.2) * k;
-                    for (int y = lowest; y < std::min(h, int(lowest + len)); y++)
-                    {
-                        double t = (y - lowest) / len;
-                        double half = width * (1 - 0.45 * t);
-                        for (int xx = int(x - half - 1); xx <= int(x + half + 1); xx++)
-                            if (xx >= 0 && xx < w)
-                            {
-                                float v = float(std::clamp(half + 0.5 - std::abs(xx - double(x)), 0.0, 1.0));
-                                size_t i = size_t(y) * w + xx;
-                                title[i] = std::max(title[i], v);
-                            }
-                    }
-                    double r0 = width * 1.15, cyd = lowest + len;
-                    for (int y = int(cyd - r0 - 1); y <= int(cyd + r0 + 1); y++)
-                        for (int xx = int(x - r0 - 1); xx <= int(x + r0 + 1); xx++)
-                            if (xx >= 0 && xx < w && y >= 0 && y < h)
-                            {
-                                float v = float(std::clamp(r0 + 0.5 - std::hypot(xx - double(x), y - cyd), 0.0, 1.0));
-                                size_t i = size_t(y) * w + xx;
-                                title[i] = std::max(title[i], v);
-                            }
-                    x += int((10 + drip.Next() * 26) * k);
-                }
-                else
-                    x += int(std::max(1.0, 3 * k));
-            }
-        }
-        std::vector<float> glow = title, edge = title;
-        Blur(glow, w, h, std::max(3, int(10 * k)));
-        Blur(edge, w, h, std::max(1, int(1.5 * k)));
-        int top = box.top, bottom = std::max(box.bottom, box.top + 1);
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                size_t i = size_t(y) * w + x;
-                // Shadow / dark rim, then the outer glow.
-                double rim = std::clamp(edge[i] * 1.8 - title[i], 0.0, 1.0);
-                r[i] = float(r[i] * (1 - 0.7 * rim) + glow[i] * 90);
-                g[i] = float(g[i] * (1 - 0.7 * rim) + glow[i] * 4);
-                b[i] = float(b[i] * (1 - 0.7 * rim) + glow[i] * 4);
-                if (title[i] <= 0)
-                    continue;
-                // Fill: wet blood, a glossy highlight near the top, darkening downwards
-                // (the drips are darkest).
-                double t = std::clamp(double(y - top) / std::max(1, bottom - top), 0.0, 1.6);
-                double grain = (Fbm(x / (6.0 * k), y / (6.0 * k), 31) - 0.5) * 18;
-                double fr = 218 - std::min(t, 1.0) * 70 - std::max(0.0, t - 1.0) * 90;
-                double fg = 22 - std::min(t, 1.0) * 14;
-                double fb = 18 - std::min(t, 1.0) * 12;
-                double gloss = std::exp(-std::pow((t - 0.16) / 0.07, 2)) * 0.55;
-                fr += (255 - fr) * gloss;
-                fg += (150 - fg) * gloss;
-                fb += (140 - fb) * gloss;
-                // Cracks run through the letters too.
-                // Cracks show faintly through the letters.
-                double crack = std::min(1.0, core[i] * 0.7 + heat[i] * 0.2);
-                fr = fr * (1 - 0.4 * crack) + 40 * crack;
-                fg = fg * (1 - 0.4 * crack) + 4 * crack;
-                fb = fb * (1 - 0.4 * crack) + 4 * crack;
-                double a = title[i];
-                r[i] = float(r[i] * (1 - a) + (fr + grain) * a);
-                g[i] = float(g[i] * (1 - a) + (fg + grain * 0.6) * a);
-                b[i] = float(b[i] * (1 - a) + fb * a);
-            }
-
-        // Blood line along the bottom edge, brightest in the middle.
-        for (int y = h - std::max(2, int(3 * k)); y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                double t = 1 - std::abs(x - w * 0.5) / (w * 0.5);
-                size_t i = size_t(y) * w + x;
-                r[i] = float(r[i] * (1 - t) + 210 * t);
-                g[i] = float(g[i] * (1 - t) + 16 * t);
-                b[i] = float(b[i] * (1 - t) + 14 * t);
-            }
-
-        BITMAPINFO bi{};
-        bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-        bi.bmiHeader.biWidth = w;
-        bi.bmiHeader.biHeight = -h;
-        bi.bmiHeader.biPlanes = 1;
-        bi.bmiHeader.biBitCount = 32;
-        void* bits = nullptr;
-        HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        if (!bmp || !bits)
-            return bmp;
-        auto* p = static_cast<uint8_t*>(bits);
-        for (size_t i = 0; i < r.size(); i++)
-        {
-            p[i * 4 + 0] = uint8_t(std::clamp(b[i], 0.0f, 255.0f));
-            p[i * 4 + 1] = uint8_t(std::clamp(g[i], 0.0f, 255.0f));
-            p[i * 4 + 2] = uint8_t(std::clamp(r[i], 0.0f, 255.0f));
-            p[i * 4 + 3] = 255;
-        }
-
-        HDC dc = CreateCompatibleDC(nullptr);
-        HGDIOBJ old = SelectObject(dc, bmp);
-        if (icon)
-            DrawIconEx(dc, int(h * 0.16), (h - iconSize) / 2, icon, iconSize, iconSize, 0, nullptr, DI_NORMAL);
-        if (subtitle && *subtitle)
-        {
-            HFONT font = CreateFontW(-int(h * 0.105), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0,
-                                     CLEARTYPE_QUALITY, 0, L"Segoe UI");
-            HGDIOBJ oldFont = SelectObject(dc, font);
-            SetTextCharacterExtra(dc, int(6 * k));
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, RGB(222, 208, 194));
-            SIZE size{};
-            GetTextExtentPoint32W(dc, subtitle, int(wcslen(subtitle)), &size);
-            int x = box.right - size.cx + int(6 * k);
-            TextOutW(dc, std::max(0, x), box.bottom + int(h * 0.05), subtitle, int(wcslen(subtitle)));
-            SelectObject(dc, oldFont);
-            DeleteObject(font);
-        }
-        SelectObject(dc, old);
-        DeleteDC(dc);
-        return bmp;
     }
 
     // The window's client area as a PNG (PrintWindow, then WIC).

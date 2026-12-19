@@ -62,3 +62,13 @@ Key facts from splatterhouse-PC:
 
 1. First Windows build on Robert's PC (Setup or build.py), then boot logs (phase 4).
 2. Bind KeTimeStampBundle and the other kernel variables; implement imports as the log asks.
+
+## F1 menu and launcher look
+
+`launcher/blood.h` makes the blood, brush strokes and torn lettering in code (nothing from the game's files); the F1
+menu (`DrawSettings` in `runtime/src/gpu/xenia_bridge.cpp`) and the launcher (`launcher/blood_ui.h`) both draw with it.
+Positions are on a 1920 x 1080 page, scaled to the window. The F1 menu moves the controller's cursor itself
+(`FeedPad`, `Stop()`): call `Stop()` after any new control that isn't a `Row...` one. `SH_MENU_TRACE=1` logs
+"F1 cursor: section / option"; drive it with `SH_AUTOPRESS` (see `input.cpp`: `MENU`, `TAP:DOWN:0.3`, `PROMPTS:1`).
+Launcher: `--snapshot file.png <section> <row>` saves a picture, and `LAUNCHER_TEST_SCREEN=1280x672@150` (work area @
+Windows scaling in percent) makes it lay itself out for that screen.

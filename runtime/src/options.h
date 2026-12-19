@@ -6,6 +6,7 @@
 namespace sh::options
 {
     void Load();
+    void ResetDefaults();   // F1: back to the defaults (not bindings, window or graphics card choices)
     void Save();
     void ApplyHandheldPreset();   // F1 / launcher: settings for handheld APUs (Z1 Extreme class); resolution needs a restart
 
@@ -27,6 +28,7 @@ namespace sh::options
     // Rendering resolution scale: 1 (720p, the game's own), 2 (1440p), 3 (2160p / 4K).
     // Takes effect at the next start; RunningResolutionScale is the current one.
     int ResolutionScale();
+    bool RunningWidescreen();
     int RunningResolutionScale();
     void SetResolutionScale(int scale);
 

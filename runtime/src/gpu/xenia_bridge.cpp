@@ -8,6 +8,7 @@
 // The renderer reads and writes physical memory through its own mapping, which is
 // never protected. Pages it caches are write-watched in the title's views: the
 // first CPU write invalidates the GPU copy (Xenia's scheme, see xe::Memory).
+#include "../../../launcher/blood.h"
 #include "sh_version.h"
 #include "gpu/renderer.h"
 #include "game.h"
@@ -26,6 +27,7 @@ namespace sh
 #include "gpu_info.h"
 #include "photo.h"
 #include "music.h"
+#include <future>
 #include <map>
 #include <ctime>
 #define STB_IMAGE_STATIC
@@ -47,6 +49,8 @@ namespace sh
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <functional>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -84,6 +88,7 @@ namespace sh
 #include "xenia/ui/imgui_drawer.h"
 #include "xenia/ui/immediate_drawer.h"
 #include "third_party/imgui/imgui.h"
+#include "third_party/imgui/imgui_internal.h"
 #endif
 
 DECLARE_bool(log_to_stdout);
@@ -441,6 +446,7 @@ namespace
     constexpr float kOverlayFontPx = 32.0f;
     ImFont* s_fontRegular = nullptr;
     ImFont* s_fontBold = nullptr;
+    ImFont* s_fontPlain = nullptr, *s_fontTorn = nullptr, *s_fontItalic = nullptr;   // headings and the ring (Impact)
     void LoadOverlayFonts(ImGuiIO& io)
     {
         static const char* kRegular[] = {
@@ -456,15 +462,18 @@ namespace
             "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         };
         static const ImWchar kRanges[] = { 0x0020, 0x00FF, 0x2013, 0x2026, 0x2190, 0x2193, 0 };
-        auto load = [&](const char* const* list, size_t n) -> ImFont* {
+        auto load = [&](const char* const* list, size_t n, int detail = 1) -> ImFont* {
             for (size_t i = 0; i < n; i++)
                 if (std::filesystem::exists(list[i]))
                 {
                     ImFontConfig cfg;
                     cfg.OversampleH = 2;
                     cfg.OversampleV = 1;
-                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(list[i], kOverlayFontPx, &cfg, kRanges))
+                    if (ImFont* f = io.Fonts->AddFontFromFileTTF(list[i], kOverlayFontPx * detail, &cfg, kRanges))
+                    {
+                        f->Scale = 1.0f / detail;   // the same size, sharper when drawn large
                         return f;
+                    }
                 }
             return nullptr;
         };
@@ -472,6 +481,29 @@ namespace
         s_fontBold = load(kBold, sizeof(kBold) / sizeof(kBold[0]));
         if (!s_fontBold)
             s_fontBold = s_fontRegular;
+        // The F1 menu: plain lettering as in the game's own menus, and heavy lettering
+        // that is torn below.
+        static const char* kPlain[] = { "C:\\Windows\\Fonts\\arial.ttf", "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
+                                        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf" };
+        s_fontPlain = load(kPlain, sizeof(kPlain) / sizeof(kPlain[0]), 2);
+        static const char* kItalic[] = { "C:\\Windows\\Fonts\\arialbi.ttf" };
+        s_fontItalic = load(kItalic, 1);
+        static const char* kTorn[] = { "C:\\Windows\\Fonts\\impact.ttf" };
+        s_fontTorn = load(kTorn, 1, 2);
+        if (s_fontTorn)
+        {
+            // Torn in the font picture itself, letter by letter, before it is uploaded.
+            unsigned char* pixels = nullptr;
+            int width = 0, height = 0;
+            io.Fonts->GetTexDataAsAlpha8(&pixels, &width, &height);
+            for (const ImFontGlyph& g : s_fontTorn->Glyphs)
+            {
+                const int x0 = int(g.U0 * width + 0.5f), y0 = int(g.V0 * height + 0.5f), x1 = int(g.U1 * width + 0.5f),
+                          y1 = int(g.V1 * height + 0.5f);
+                if (g.Visible && x1 > x0 && y1 > y0)
+                    sh::blood::Tear(pixels + size_t(y0) * width + x0, width, x1 - x0, y1 - y0, s_fontTorn->FontSize, g.Codepoint, 255.0f);
+            }
+        }
         sh::renderer_host::Log(s_fontRegular ? "Overlay: UI font loaded" : "Overlay: no UI font found - Xenia's bitmap font");
     }
     std::atomic<bool> s_overlayOpen{ false };
@@ -505,6 +537,64 @@ namespace
         auto* raw = texture.get();
         s_icons[imageId] = std::move(texture);
         return raw;
+    }
+
+    // The F1 menu's blood (launcher/blood.h). Painted on another thread as the game
+    // starts, made into textures the first time the menu opens (UI thread).
+    struct BloodArt
+    {
+        sh::blood::Mask row, rowGlow, tab, tabGlow, button, buttonGlow, smear;
+        sh::blood::Image splats[4];
+    };
+    constexpr int kGlowPad = 36;
+    struct BloodTextures
+    {
+        std::unique_ptr<xe::ui::ImmediateTexture> row, rowGlow, tab, tabGlow, button, buttonGlow, smear, splats[4];
+    };
+    std::future<BloodArt> s_bloodArt;
+    std::unique_ptr<BloodTextures> s_blood;
+
+    void PaintBlood()
+    {
+        s_bloodArt = std::async(std::launch::async, [] {
+            BloodArt a;
+            a.row = sh::blood::Brush(1010, 80, 18);
+            a.rowGlow = sh::blood::Glow(a.row, kGlowPad);
+            a.tab = sh::blood::Brush(380, 92, 71);
+            a.tabGlow = sh::blood::Glow(a.tab, kGlowPad);
+            a.button = sh::blood::Brush(280, 54, 200, 1.1f);
+            a.buttonGlow = sh::blood::Glow(a.button, kGlowPad);
+            a.smear = sh::blood::Brush(250, 24, 50, 1.8f);
+            static constexpr int kRadius[] = { 165, 120, 80, 14 };
+            static constexpr uint32_t kSeed[] = { 4, 9, 12, 3 };
+            for (int i = 0; i < 4; i++)
+                a.splats[i] = sh::blood::Splat(kRadius[i], kSeed[i]);
+            return a;
+        });
+    }
+    BloodTextures* Blood()
+    {
+        if (!s_blood && s_bloodArt.valid() && s_immediateDrawer)
+        {
+            BloodArt a = s_bloodArt.get();
+            s_blood = std::make_unique<BloodTextures>();
+            auto make = [](int w, int h, const uint8_t* rgba) {
+                return s_immediateDrawer->CreateTexture(uint32_t(w), uint32_t(h), xe::ui::ImmediateTextureFilter::kLinear, false, rgba);
+            };
+            auto white = [&](const sh::blood::Mask& m) {   // white, coloured when it is drawn
+                std::vector<uint8_t> rgba(m.a.size() * 4, 255);
+                for (size_t i = 0; i < m.a.size(); i++)
+                    rgba[i * 4 + 3] = uint8_t(sh::blood::Clamp01(m.a[i]) * 255);
+                return make(m.w, m.h, rgba.data());
+            };
+            s_blood->row = white(a.row), s_blood->rowGlow = white(a.rowGlow);
+            s_blood->tab = white(a.tab), s_blood->tabGlow = white(a.tabGlow);
+            s_blood->button = white(a.button), s_blood->buttonGlow = white(a.buttonGlow);
+            s_blood->smear = white(a.smear);
+            for (int i = 0; i < 4; i++)
+                s_blood->splats[i] = make(a.splats[i].w, a.splats[i].h, a.splats[i].rgba.data());
+        }
+        return s_blood.get();
     }
 
     bool PopupPending()
@@ -592,39 +682,115 @@ namespace
 
     private:
         // Controller navigation for the F1 menu: every connected controller drives it
-        // (d-pad or left stick move, A picks, B backs out or closes, LB / RB change
-        // tab, right stick scrolls). Back + Start opens and closes it (input.cpp).
+        // (d-pad or left stick: up / down move through the options and on to the buttons
+        // at the foot, left / right change the lit option; above the first option is the
+        // row of sections; LB / RB change section from anywhere; B closes; the right
+        // stick scrolls). Back + Start opens and closes it (input.cpp).
         static inline int s_tabCurrent = 0, s_tabRequest = -1, s_tabCount = 1;
         static inline uint16_t s_padPrev = 0;
         static inline bool s_padFocus = false, s_settingsShown = false;
+        static inline int s_rowStep = 0;            // left / right on the lit option, this frame
+        static inline int s_focusRow = 0, s_focusSection = 0;   // frames left to move the cursor there
+        static inline int s_sectionLit = -1;        // the section under the cursor, in the row along the top
+        // The stops the controller makes going down: each option (and each line of the
+        // key list), then the buttons at the foot. A stop can hold several items side by side.
+        static inline int s_stopNow = -1, s_stopCount = 0;      // being drawn; last frame's number of them
+        static inline int s_stopOn = -1, s_colOn = 0, s_colsOn = 1;   // where the cursor is
+        static inline int s_stopWant = -1, s_colWant = 0;       // where it goes this frame
+        static inline int s_pendingVert = 0;
+        static inline float s_padScroll = 0;
+        static inline bool s_padBack = false;   // B pressed this frame with a list or pop-up open
+        static inline bool s_menuClose = false;
+        static inline int s_questionFrom = 0;   // the foot button whose question is open
 
         static void FeedPad(ImGuiIO& io)
         {
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+            io.KeyRepeatDelay = 0.45f;   // a slow tap moves one row, not two
             sh::HostPadState p;
             if (sh::OverlayPadState(p))
                 io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
             else
                 io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
-            struct Map { uint16_t bit; ImGuiKey key; };
-            static const Map kMap[] = {
-                { 0x1000, ImGuiKey_GamepadFaceDown }, { 0x2000, ImGuiKey_GamepadFaceRight },
-                { 0x4000, ImGuiKey_GamepadFaceLeft }, { 0x8000, ImGuiKey_GamepadFaceUp },
-                { 0x0001, ImGuiKey_GamepadDpadUp }, { 0x0002, ImGuiKey_GamepadDpadDown },
-                { 0x0004, ImGuiKey_GamepadDpadLeft }, { 0x0008, ImGuiKey_GamepadDpadRight },
+            // Which way the d-pad or the left stick points: one axis at a time, so pushing
+            // the stick down a little crooked doesn't also change an option.
+            static int s_side = 0, s_vert = 0;
+            static double s_sideNext = 0, s_vertNext = 0;
+            const int reachX = s_side ? 11000 : 17000, reachY = s_vert ? 11000 : 17000;
+            const bool mostlyX = std::abs(int(p.lx)) > std::abs(int(p.ly));
+            int vert = (p.buttons & 0x0002) ? 1 : (p.buttons & 0x0001) ? -1
+                       : !mostlyX && p.ly < -reachY ? 1 : !mostlyX && p.ly > reachY ? -1 : 0;
+            int side = vert ? 0 : (p.buttons & 0x0004) ? -1 : (p.buttons & 0x0008) ? 1
+                       : mostlyX && p.lx < -reachX ? -1 : mostlyX && p.lx > reachX ? 1 : 0;
+            // One step when it is pressed, then repeats while held.
+            const double time = ImGui::GetTime();
+            auto step = [time](int now, int& before, double& next, double repeat) {
+                bool fresh = now != before, go = now && (fresh || time >= next);
+                if (go || fresh)
+                    next = time + (fresh ? 0.4 : repeat);
+                before = now;
+                return go ? now : 0;
             };
-            for (const Map& m : kMap)
-                io.AddKeyEvent(m.key, (p.buttons & m.bit) != 0);
-            auto stick = [&](ImGuiKey neg, ImGuiKey pos, int v) {
-                constexpr float kDead = 9000.0f;
-                float f = (std::abs(v) - kDead) / (32767.0f - kDead);
-                f = std::clamp(f, 0.0f, 1.0f);
-                io.AddKeyAnalogEvent(neg, v < 0 && f > 0, v < 0 ? f : 0.0f);
-                io.AddKeyAnalogEvent(pos, v > 0 && f > 0, v > 0 ? f : 0.0f);
-            };
-            stick(ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, p.lx);
-            stick(ImGuiKey_GamepadLStickDown, ImGuiKey_GamepadLStickUp, p.ly);
-            if (std::abs(int(p.ry)) > 9000)
+            const bool sideFresh = side != s_side;
+            const int goSide = step(side, s_side, s_sideNext, 0.09), goVert = step(vert, s_vert, s_vertNext, 0.12);
+
+            // The menu has its own order: the sections, the options from top to bottom, the
+            // buttons at the foot. ImGui picks whatever is nearest on the screen, which
+            // jumped between them; it only moves inside an open list, a pop-up and a
+            // slider being dragged.
+            const bool free = !ImGui::IsAnyItemActive() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            s_rowStep = 0;
+            if (free && (goSide || goVert || p.buttons))
+            {
+                ImGui::GetCurrentContext()->NavDisableHighlight = false;   // the controller's cursor, not the mouse's
+                ImGui::GetCurrentContext()->NavDisableMouseHover = true;
+            }
+            if (free && s_focusRow > 0)
+            {
+                if (goVert)
+                    s_pendingVert = goVert;   // still on its way into the options: move once there
+            }
+            else if (free)
+            {
+                const int down = goVert ? goVert : s_pendingVert, foot = s_stopCount - 1;
+                s_pendingVert = 0;
+                if (s_sectionLit >= 0 || s_focusSection > 0)   // the sections along the top
+                {
+                    if (goSide)
+                    {
+                        s_tabRequest = std::clamp(s_tabCurrent + goSide, 0, s_tabCount - 1);
+                        s_focusSection = 2;
+                    }
+                    else if (down > 0)
+                        s_focusRow = 2, s_focusSection = 0;
+                }
+                else if (s_stopOn < 0)   // nowhere: to the first option
+                {
+                    if (down || goSide)
+                        s_focusRow = 2;
+                }
+                else if (down)
+                {
+                    if (s_stopOn + down < 0)
+                        s_focusSection = 2;
+                    else if (s_stopOn + down <= foot)
+                        s_stopWant = s_stopOn + down, s_colWant = s_stopOn == foot ? 0 : s_colOn;
+                }
+                else if (goSide && s_rowFocusNext)
+                    s_rowStep = goSide;
+                else if (goSide)
+                    s_stopWant = s_stopOn, s_colWant = std::clamp(s_colOn + goSide, 0, s_colsOn - 1);
+            }
+            const bool guided = !free;
+            io.AddKeyEvent(ImGuiKey_GamepadFaceDown, (p.buttons & 0x1000) != 0);
+            io.AddKeyEvent(ImGuiKey_GamepadFaceRight, (p.buttons & 0x2000) != 0);
+            io.AddKeyEvent(ImGuiKey_GamepadDpadUp, guided && goVert < 0);
+            io.AddKeyEvent(ImGuiKey_GamepadDpadDown, guided && goVert > 0);
+            io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, guided && goSide < 0);
+            io.AddKeyEvent(ImGuiKey_GamepadDpadRight, guided && goSide > 0);
+            // The right stick scrolls the options (a list that is open: as the mouse wheel).
+            s_padScroll = free && std::abs(int(p.ry)) > 9000 ? -p.ry / 32767.0f * ImGui::GetFontSize() * 40 * io.DeltaTime : 0.0f;
+            if (!free && std::abs(int(p.ry)) > 9000)
                 io.AddMouseWheelEvent(0, p.ry / 32767.0f * 0.35f);
 
             uint16_t pressed = p.buttons & ~s_padPrev;
@@ -633,9 +799,11 @@ namespace
                 s_tabRequest = (s_tabCurrent + s_tabCount - 1) % s_tabCount;
             if (pressed & 0x0200)   // RB
                 s_tabRequest = (s_tabCurrent + 1) % s_tabCount;
-            // B with nothing open or being edited: close the menu.
-            if ((pressed & 0x2000) && !ImGui::IsAnyItemActive() &&
-                !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+            if (pressed & 0x0300)
+                s_focusRow = 2, s_focusSection = 0;
+            s_padBack = (pressed & 0x2000) && ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+            // B with nothing open or being edited closes the menu.
+            if ((pressed & 0x2000) && free)
                 sh::renderer::ToggleOverlay();
             if (pressed)
                 s_padFocus = true;
@@ -721,13 +889,26 @@ namespace
                     score += a.gamerscore;
                 }
             }
-            ImGui::Text("%u of %zu unlocked, %u / %uG", unlocked, list.size(), score, total);
+            BeginRows("achievements");
+            char summary[64];
+            std::snprintf(summary, sizeof(summary), "%u of %zu  %u/%uG", unlocked, list.size(), score, total);
+            Row("Unlocked");
+            {
+                // The score as a smear, the count beside it.
+                const float em = ImGui::GetFontSize(), y = s_rowAt.y - kRowEm * em * 0.5f;
+                if (total)
+                    Smear(ImVec2(s_valueX + em * 0.6f, y), s_valueW * 0.38f, float(score) / total, false);
+                ImGui::GetWindowDrawList()->AddText(ImVec2(s_valueX + s_valueW - em * 0.4f - ImGui::CalcTextSize(summary).x, y - em * 0.5f),
+                                                    kAsh, summary);
+            }
             bool popups = sh::options::AchievementPopups();
-            if (ImGui::Checkbox("Show pop-ups", &popups))
+            if (RowCheck("Pop-ups", &popups, "Shows a pop-up when you unlock an achievement."))
                 sh::options::SetAchievementPopups(popups);
-            if (!ImGui::CollapsingHeader("Achievement list", ImGuiTreeNodeFlags_DefaultOpen))
-                return;
-            ImGui::BeginChild("##achievements", ImVec2(560 * scale / 1.5f, 220 * scale / 1.5f), true);
+            EndRows();
+            ImGui::Spacing();
+            ImGui::SetCursorPosX(ImGui::GetFontSize() * 1.9f);
+            ImGui::BeginChild("##achievements", ImVec2(0, 0), false, ImGuiWindowFlags_NoNav);
+            Scroll();
             for (auto& a : list)
             {
                 if (auto* icon = AchievementIcon(a.imageId))
@@ -759,13 +940,24 @@ namespace
             ImGui::EndChild();
         }
 
+        static void Scroll()   // the right stick, in the window being drawn
+        {
+            if (s_padScroll != 0)
+                ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + s_padScroll, 0.0f, ImGui::GetScrollMaxY()));
+        }
+
         // Keyboard bindings: click an action, press a key. Right click clears it.
         static void DrawKeyboard()
         {
             namespace kb = sh::keybinds;
             static int capture = -1;
             static bool held[kb::kKeyCount];
-            if (!ImGui::CollapsingHeader("Keyboard and mouse bindings"))
+            static bool openKeys = false;
+            BeginRows("bindings");
+            if (RowButton("Key bindings", openKeys ? "Hide" : "Show", "Which key or mouse button does what."))
+                openKeys = !openKeys;
+            EndRows();
+            if (!openKeys)
             {
                 capture = -1;
                 return;
@@ -787,6 +979,8 @@ namespace
                 }
             }
 #endif
+            const float indent = ImGui::GetFontSize() * 1.9f;
+            ImGui::Indent(indent);
             if (ImGui::BeginTable("keys", 4, ImGuiTableFlags_SizingFixedFit))
             {
                 for (int i = 0; i < kb::kActionCount; i++)
@@ -794,12 +988,13 @@ namespace
                     if (i % 2 == 0)
                         ImGui::TableNextRow();
                     ImGui::TableNextColumn();
+                    ImGui::AlignTextToFramePadding();
                     ImGui::TextUnformatted(kb::kActions[i].label);
                     ImGui::TableNextColumn();
                     std::string keys = sh::options::KeyBinding(i);
                     std::string text = capture == i ? "Press a key..." : keys.empty() ? "NONE" : keys;
                     text += "##key" + std::to_string(i);
-                    if (ImGui::Button(text.c_str(), ImVec2(ImGui::GetFontSize() * 9, 0)))
+                    if (ImGui::Button(text.c_str(), ImVec2(ImGui::GetFontSize() * 8.4f, 0)))
                     {
                         capture = capture == i ? -1 : i;
 #if XE_PLATFORM_WIN32
@@ -807,6 +1002,7 @@ namespace
                             held[k] = (GetAsyncKeyState(kb::kKeys[k].vk) & 0x8000) != 0;
 #endif
                     }
+                    Stop(i % 2);
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
                     {
                         sh::options::SetKeyBinding(i, "NONE");
@@ -833,10 +1029,15 @@ namespace
                     for (int c = 0; c < kb::kPadChoiceCount; c++)
                         if (bound == kb::kPadChoices[c].name)
                             pick = c;
-                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.4f);
                     std::string id = "##mouse" + std::to_string(b);
-                    if (ImGui::BeginCombo(id.c_str(), kb::kPadChoices[pick].label))
+                    const bool openList = ImGui::BeginCombo(id.c_str(), kb::kPadChoices[pick].label);
+                    if (!openList)
+                        Stop(b % 2);
+                    else
                     {
+                        if (b % 2 == 0)
+                            s_stopNow++;   // counted, so the order doesn't shift while the list is open
                         for (int c = 0; c < kb::kPadChoiceCount; c++)
                             if (ImGui::Selectable(kb::kPadChoices[c].label, c == pick))
                                 sh::options::SetMouseBinding(b, kb::kPadChoices[c].name);
@@ -853,8 +1054,9 @@ namespace
                     sh::options::SetMouseBinding(b, kb::kMouseButtons[b].fallback);
                 capture = -1;
             }
-            ImGui::SameLine();
+            Stop();
             ImGui::TextDisabled("Click, then press a key; right click clears. Two keys: splatterhouse.ini key_* = Q, F");
+            ImGui::Unindent(indent);
         }
 
         // Photo mode's controls (bottom left) and messages such as "Screenshot saved"
@@ -946,7 +1148,9 @@ namespace
         }
 
         // ---- Settings window (F1) ----
-        // Tabs of label / control rows; longer explanations are in (?) tooltips.
+        // A ring of sections and their option rows; the lit row's explanation is in
+        // the hint bar. Anything added that isn't a Row... needs Stop() after it, or
+        // the controller can't reach it.
 
         // The overlay's look; sizes follow the font scale (the text is scaled
         // with FontGlobalScale, which leaves padding and rounding alone).
@@ -958,13 +1162,16 @@ namespace
             applied = scale;
             ImGuiStyle& st = ImGui::GetStyle();
             st = ImGuiStyle();
-            st.WindowRounding = 10;
-            st.ChildRounding = 8;
-            st.FrameRounding = 6;
-            st.PopupRounding = 8;
-            st.GrabRounding = 6;
-            st.TabRounding = 6;
-            st.ScrollbarRounding = 8;
+            // Square and thin-lined.
+            st.WindowRounding = 0;
+            st.ChildRounding = 0;
+            st.FrameRounding = 0;
+            st.PopupRounding = 0;
+            st.GrabRounding = 0;
+            st.TabRounding = 0;
+            st.ScrollbarRounding = 0;
+            st.ScrollbarSize = 8;
+            st.PopupBorderSize = 1;
             st.WindowBorderSize = 0;
             st.FrameBorderSize = 0;
             st.WindowPadding = ImVec2(14, 12);
@@ -973,16 +1180,16 @@ namespace
             st.ItemInnerSpacing = ImVec2(6, 4);
             st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
             ImVec4* c = st.Colors;
-            // The launcher's palette (launcher/theme.h): cracked black stone and blood.
+            // Black and blood, as the launcher.
             auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-            const ImVec4 bg = rgb(13, 11, 11, 0.96f), panel = rgb(36, 27, 27), panelHi = rgb(60, 34, 34),
+            const ImVec4 bg = rgb(13, 11, 11, 0.96f), panel = rgb(64, 6, 6, 0.75f), panelHi = rgb(150, 10, 8, 0.9f),
                          accent = rgb(170, 14, 14), accentHi = rgb(232, 46, 38), text = rgb(236, 228, 224),
                          dim = rgb(150, 134, 132);
             c[ImGuiCol_Text] = text;
             c[ImGuiCol_TextDisabled] = dim;
             c[ImGuiCol_WindowBg] = bg;
             c[ImGuiCol_ChildBg] = ImVec4(0, 0, 0, 0);
-            c[ImGuiCol_PopupBg] = rgb(22, 16, 16, 0.98f);
+            c[ImGuiCol_PopupBg] = rgb(12, 3, 3, 0.97f);
             c[ImGuiCol_Border] = rgb(90, 28, 28, 0.9f);
             c[ImGuiCol_FrameBg] = panel;
             c[ImGuiCol_FrameBgHovered] = panelHi;
@@ -1010,70 +1217,425 @@ namespace
             c[ImGuiCol_ScrollbarGrab] = panel;
             c[ImGuiCol_ScrollbarGrabHovered] = panelHi;
             c[ImGuiCol_ScrollbarGrabActive] = accent;
-            c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.55f);
+            c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.72f);
             c[ImGuiCol_NavHighlight] = accentHi;   // the controller's cursor
             st.ScaleAllSizes(scale / 1.5f);
         }
 
-        static bool BeginRows(const char* id)
+        // ---- Painted in blood, after the game's own menus ----
+        static constexpr ImU32 kRed = IM_COL32(214, 14, 10, 255), kHot = IM_COL32(255, 22, 12, 255),
+                               kBone = IM_COL32(236, 228, 222, 255), kAsh = IM_COL32(178, 170, 168, 255);
+        static constexpr float kRowEm = 2.46f;   // an option's height
+        static ImU32 Fade(ImU32 c, float a)
         {
-            if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp))
-                return false;
-            ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 15.0f);
-            ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
-            return true;
+            return (c & ~IM_COL32_A_MASK) | (ImU32(((c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a, 0.0f, 1.0f)) << IM_COL32_A_SHIFT);
         }
-
-        // A row: the label (with an optional (?) tooltip), then the control.
-        static void Row(const char* label, const char* help = nullptr)
+        static ImFont* PlainFont() { return s_fontPlain ? s_fontPlain : ImGui::GetFont(); }
+        static std::string Lower(const char* text)
         {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(label);
-            if (help)
+            std::string out(text);
+            for (auto& c : out)
+                if (c >= 'A' && c <= 'Z')
+                    c += 32;
+            return out;
+        }
+        static ImVec2 Measure(ImFont* font, float size, const char* text, float wrap = 0)
+        {
+            return font->CalcTextSizeA(size, FLT_MAX, wrap, text);
+        }
+        static void Turn(ImDrawList* dl, int from, ImVec2 c, float angle)   // what was drawn since vertex `from`
+        {
+            const float co = std::cos(angle), si = std::sin(angle);
+            for (int v = from; v < dl->VtxBuffer.Size; v++)
             {
-                ImGui::SameLine(0, 4);
-                ImGui::TextDisabled("(?)");
-                if (ImGui::IsItemHovered())
+                ImVec2& p = dl->VtxBuffer[v].pos;
+                const float x = p.x - c.x, y = p.y - c.y;
+                p = ImVec2(c.x + x * co - y * si, c.y + x * si + y * co);
+            }
+        }
+        // Plain lettering, a little crooked; y is its middle.
+        static void Crooked(ImDrawList* dl, float size, float x, float y, ImU32 col, const char* text, float angle)
+        {
+            const int from = dl->VtxBuffer.Size;
+            dl->AddText(PlainFont(), size, ImVec2(x, y - size * 0.5f), col, text);
+            Turn(dl, from, ImVec2(x, y), angle);
+        }
+        // Torn lettering, each letter knocked about a little; y is its middle.
+        static float TornWidth(float size, const char* text)
+        {
+            float w = 0;
+            for (const char* p = text; *p; p++)
+            {
+                const char ch[2] = { *p, 0 };
+                w += Measure(s_fontTorn ? s_fontTorn : PlainFont(), size, ch).x + size * 0.05f;
+            }
+            return w;
+        }
+        static void Torn(ImDrawList* dl, float size, float x, float y, ImU32 col, const char* text, ImU32 rim = 0)
+        {
+            ImFont* font = s_fontTorn ? s_fontTorn : PlainFont();
+            for (int pass = rim ? 0 : 1; pass < 2; pass++)   // all of the rim first, under every letter
+            {
+                float at = x;
+                int i = 0;
+                for (const char* p = text; *p; p++, i++)
                 {
-                    ImGui::BeginTooltip();
-                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24);
-                    ImGui::TextUnformatted(help);
-                    ImGui::PopTextWrapPos();
-                    ImGui::EndTooltip();
+                    const char ch[2] = { *p, 0 };
+                    const float w = Measure(font, size, ch).x, wild = sh::blood::Noise(i * 1.7f, *p * 0.9f, 5) - 0.5f;
+                    const int from = dl->VtxBuffer.Size;
+                    const ImVec2 lo(at, y - size * (0.53f + wild * 0.08f));
+                    if (pass)
+                        dl->AddText(font, size, lo, col, ch);
+                    else
+                        for (int k = 0; k < 8; k++)
+                            dl->AddText(font, size, ImVec2(lo.x + std::cos(k * 0.7854f) * size * 0.07f, lo.y + std::sin(k * 0.7854f) * size * 0.07f),
+                                        rim, ch);
+                    Turn(dl, from, ImVec2(at + w * 0.5f, y), wild * 0.16f);
+                    at += w + size * 0.05f;
                 }
             }
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(-FLT_MIN);
+        }
+        static void Picture(ImDrawList* dl, const std::unique_ptr<xe::ui::ImmediateTexture>& t, ImVec2 lo, ImVec2 hi, ImU32 col, float part = 1)
+        {
+            if (t)
+                dl->AddImage(reinterpret_cast<ImTextureID>(t.get()), lo, ImVec2(lo.x + (hi.x - lo.x) * part, hi.y), ImVec2(0, 0), ImVec2(part, 1), col);
+        }
+        // A brush stroke, with its glow (glow = 0: none).
+        static void Stroke(ImDrawList* dl, const std::unique_ptr<xe::ui::ImmediateTexture>& stroke,
+                           const std::unique_ptr<xe::ui::ImmediateTexture>& light, ImVec2 lo, ImVec2 hi, ImU32 col, float glow)
+        {
+            if (glow > 0 && stroke && light)
+            {
+                const float px = kGlowPad * (hi.x - lo.x) / stroke->width, py = kGlowPad * (hi.y - lo.y) / stroke->height;
+                Picture(dl, light, ImVec2(lo.x - px, lo.y - py), ImVec2(hi.x + px, hi.y + py), Fade(IM_COL32(255, 0, 0, 255), glow));
+            }
+            Picture(dl, stroke, lo, hi, col);
+        }
+        // A slider's smear: how far along it has run. at: the left end's middle.
+        static void Smear(ImVec2 at, float length, float part, bool lit)
+        {
+            BloodTextures* art = Blood();
+            if (!art)
+                return;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float h = ImGui::GetFontSize() * 0.43f;
+            const ImVec2 lo(at.x, at.y - h), hi(at.x + length, at.y + h);
+            Picture(dl, art->smear, ImVec2(lo.x, at.y - h * 0.75f), ImVec2(hi.x, at.y + h * 0.75f), lit ? IM_COL32(60, 0, 0, 170) : IM_COL32(110, 84, 82, 90));
+            Picture(dl, art->smear, lo, hi, lit ? kBone : kHot, std::clamp(part, 0.0f, 1.0f));
+        }
+        // The scratched frame. Each caller has its own seed, so the scratches keep still.
+        static void Scratched(ImDrawList* dl, ImVec2 lo, ImVec2 hi, float k, uint32_t seed)
+        {
+            for (const auto& s : sh::blood::Frame(lo.x, lo.y, hi.x, hi.y, k, seed))
+                dl->AddLine(ImVec2(s.x0, s.y0), ImVec2(s.x1, s.y1), IM_COL32(190, 12, 10, int(s.alpha * 255)), s.width);
+            dl->AddRect(ImVec2(lo.x + 5 * k, lo.y + 5 * k), ImVec2(hi.x - 5 * k, hi.y - 5 * k), IM_COL32(176, 140, 136, 190), 0, 0, std::max(1.0f, k));
+        }
+        static void Arrow(ImDrawList* dl, ImVec2 c, float s, int dir, ImU32 col)
+        {
+            const ImVec2 tip(c.x + dir * s * 0.6f, c.y), in(c.x - dir * s * 0.25f, c.y);
+            const ImVec2 up(c.x - dir * s * 0.6f, c.y - s * 0.75f), low(c.x - dir * s * 0.6f, c.y + s * 0.75f);
+            if (dir > 0)
+                dl->AddTriangleFilled(up, tip, in, col), dl->AddTriangleFilled(in, tip, low, col);
+            else
+                dl->AddTriangleFilled(up, in, tip, col), dl->AddTriangleFilled(in, low, tip, col);
+        }
+
+        // ---- Options: crooked red words, the value beside them; the chosen one is slashed with blood ----
+        static inline ImVec2 s_rowAt;            // the next row's top left
+        static inline float s_rowWidth = 0, s_valueX = 0, s_valueW = 0;
+        static inline bool s_rowLit = false;
+        static inline ImGuiID s_rowId = 0, s_rowFocus = 0, s_rowFocusNext = 0, s_rowFirst = 0;
+        static inline bool s_rowSeen = false;   // an option was drawn this frame
+        static inline const char* s_rowLabel = "";      // the option being drawn
+        static inline std::string s_cursorOn;           // the option under the cursor, for the trace
+        static inline std::string s_hint;               // the lit row's help, for the frame at the right
+
+        static bool BeginRows(const char* id)
+        {
+            ImGui::PushID(id);
+            s_rowAt = ImGui::GetCursorScreenPos();
+            s_rowWidth = ImGui::GetContentRegionAvail().x;
+            return true;
+        }
+        static void EndRows()
+        {
+            ImGui::SetCursorScreenPos(s_rowAt);
+            ImGui::Dummy(ImVec2(1, 1));
+            ImGui::PopID();
+        }
+
+        // A row: the label, then the control drawn at the cursor this leaves.
+        static void Row(const char* label, const char* help = nullptr)
+        {
+            const float em = ImGui::GetFontSize(), h = em * kRowEm;
+            const ImVec2 lo = s_rowAt, hi(lo.x + s_rowWidth, lo.y + h);
+            const float mid = lo.y + h * 0.5f;
+            s_rowId = ImGui::GetID(label);
+            s_rowLabel = label;
+            // One lit row: the controller's, or the mouse's once the mouse moves.
+            s_rowLit = ImGui::GetCurrentContext()->NavDisableMouseHover
+                           ? s_rowFocus == s_rowId
+                           : ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(lo, hi);
+            if (s_rowLit && help)
+                s_hint = help;
+            s_valueX = lo.x + s_rowWidth * 0.535f;
+            s_valueW = s_rowWidth * 0.435f;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const std::string name = Lower(label);
+            const float x = lo.x + em * 1.9f, room = s_valueX - x - em * 0.2f;
+            if (s_rowLit)
+            {
+                if (BloodTextures* art = Blood())
+                    Stroke(dl, art->row, art->rowGlow, ImVec2(lo.x + em * 0.1f, mid - em * 1.42f), ImVec2(hi.x, mid + em * 1.42f),
+                           IM_COL32(205, 8, 6, 255), 0.55f);
+                float size = em * 1.5f, wide = TornWidth(size, name.c_str());
+                if (wide > room)
+                    size *= room / wide;
+                Torn(dl, size, x - em * 0.2f, mid, IM_COL32(255, 242, 234, 255), name.c_str(), IM_COL32(44, 0, 0, 150));
+            }
+            else
+            {
+                float size = em * 1.1f, wide = Measure(PlainFont(), size, name.c_str()).x;
+                if (wide > room)
+                    size *= room / wide;
+                const float angle = (sh::blood::Noise(float(name.size()) * 1.3f, name.empty() ? 0.0f : name[0] * 0.7f, 8) - 0.5f) * 0.04f;
+                Crooked(dl, size, x, mid, kRed, name.c_str(), angle);
+            }
+            ImGui::SetCursorScreenPos(ImVec2(s_valueX, mid - ImGui::GetFrameHeight() * 0.5f));
+            s_rowAt.y = hi.y;
+        }
+        static void FocusItem()   // the controller's cursor to the item just drawn
+        {
+            ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+            ImGui::GetCurrentContext()->NavDisableHighlight = false;
+            ImGui::GetCurrentContext()->NavDisableMouseHover = true;
+        }
+        // After an item the controller can stop at; col > 0 is beside the one before.
+        static void Stop(int col = 0)
+        {
+            if (col == 0)
+                s_stopNow++;
+            if (s_stopWant == s_stopNow && (col == 0 || col == s_colWant))
+            {
+                FocusItem();
+                ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+            }
+            if (ImGui::IsItemFocused())
+                s_stopOn = s_stopNow, s_colOn = col, s_colsOn = col + 1;
+            else if (s_stopOn == s_stopNow)
+                s_colsOn = std::max(s_colsOn, col + 1);
+        }
+        static void RowItem()   // after a row's control: follow the controller's cursor
+        {
+            Stop();
+            if (!s_rowSeen)
+            {
+                s_rowSeen = true;
+                s_rowFirst = s_rowId;
+                if (s_focusRow > 0)
+                {
+                    s_focusRow--;
+                    FocusItem();
+                }
+            }
+            if (ImGui::IsItemFocused())
+            {
+                s_rowFocusNext = s_rowId;
+                s_cursorOn = s_rowLabel;
+            }
+        }
+        static int RowStep() { return s_rowFocus == s_rowId ? s_rowStep : 0; }
+        static void RowValue(const char* text)
+        {
+            const float em = ImGui::GetFontSize(), y = s_rowAt.y - em * kRowEm * 0.5f, arrow = em * 1.4f, room = s_valueW - arrow * 2;
+            float size = em, w = Measure(PlainFont(), size, text).x;
+            if (w > room)
+                size *= room / w, w = room;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddText(PlainFont(), size, ImVec2(s_valueX + (s_valueW - w) * 0.5f, y - size * 0.5f), s_rowLit ? IM_COL32_WHITE : kAsh, text);
+            if (s_rowLit)
+            {
+                Arrow(dl, ImVec2(s_valueX + arrow * 0.5f, y), em * 0.5f, -1, kBone);
+                Arrow(dl, ImVec2(s_valueX + s_valueW - arrow * 0.5f, y), em * 0.5f, 1, kBone);
+            }
         }
 
         static bool RowCheck(const char* label, bool* v, const char* help = nullptr)
         {
             Row(label, help);
             ImGui::PushID(label);
-            bool changed = ImGui::Checkbox("##v", v);
+            bool changed = ImGui::InvisibleButton("##v", ImVec2(s_valueW, ImGui::GetFrameHeight()));
+            RowItem();
+            changed |= RowStep() != 0;
+            if (changed)
+                *v = !*v;
+            RowValue(*v ? "On" : "Off");
             ImGui::PopID();
             return changed;
         }
 
+        // The arrows step through the choices; the value itself opens the list.
         static bool RowCombo(const char* label, int* index, const char* const* items, int count, const char* help = nullptr)
         {
             Row(label, help);
             ImGui::PushID(label);
-            bool changed = ImGui::Combo("##v", index, items, count);
+            float arrow = ImGui::GetFontSize() * 1.4f, h = ImGui::GetFrameHeight();
+            ImVec2 at = ImGui::GetCursorScreenPos();
+            int pick = *index;
+            ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+            if (ImGui::InvisibleButton("##prev", ImVec2(arrow, h)))
+                pick = (pick + count - 1) % count;
+            ImGui::SetCursorScreenPos(ImVec2(at.x + s_valueW - arrow, at.y));
+            if (ImGui::InvisibleButton("##next", ImVec2(arrow, h)))
+                pick = (pick + 1) % count;
+            ImGui::PopItemFlag();
+            ImGui::SetCursorScreenPos(ImVec2(at.x + arrow, at.y));
+            ImGui::SetNextItemWidth(s_valueW - arrow * 2);
+            for (int c : { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_NavHighlight })
+                ImGui::PushStyleColor(c, ImVec4(0, 0, 0, 0));
+            bool open = ImGui::BeginCombo("##v", "", ImGuiComboFlags_NoArrowButton | ImGuiComboFlags_HeightLarge);
+            if (!open)
+            {
+                RowItem();
+                if (int step = RowStep())
+                    pick = (pick + count + step) % count;
+            }
+            else
+            {
+                s_rowFocusNext = s_rowId;
+                s_stopOn = ++s_stopNow, s_colOn = 0, s_colsOn = 1;
+            }
+            ImGui::PopStyleColor(4);
+            if (open)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(items[i], i == *index))
+                        pick = i;
+                    if (i == *index)
+                        ImGui::SetItemDefaultFocus();
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            bool changed = pick != *index;
+            *index = pick;
+            RowValue(items[std::clamp(pick, 0, count - 1)]);
             ImGui::PopID();
             return changed;
         }
 
+        // A smear of blood that gets longer, the number at its right.
+        static bool Slider(const char* id, int* v, int lo, int hi, const char* format = "%d")
+        {
+            const float em = ImGui::GetFontSize(), w = s_valueW * 0.6f;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos(ImVec2(at.x + em * 0.6f, at.y));
+            ImGui::SetNextItemWidth(w);
+            for (int c : { ImGuiCol_FrameBg, ImGuiCol_FrameBgHovered, ImGuiCol_FrameBgActive, ImGuiCol_NavHighlight,
+                           ImGuiCol_SliderGrab, ImGuiCol_SliderGrabActive })
+                ImGui::PushStyleColor(c, ImVec4(0, 0, 0, 0));
+            bool changed = ImGui::SliderInt(id, v, lo, hi, "", ImGuiSliderFlags_NoInput);
+            ImGui::PopStyleColor(6);
+            RowItem();
+            if (int step = RowStep())
+            {
+                *v = std::clamp(*v + step * std::max(1, (hi - lo) / 100), lo, hi);
+                changed = true;
+            }
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            const float y = (a.y + b.y) * 0.5f;
+            Smear(ImVec2(a.x, y), b.x - a.x, 0.06f + 0.94f * float(*v - lo) / float(hi - lo), s_rowLit);
+            char text[32];
+            std::snprintf(text, sizeof(text), format, *v);
+            const float tw = Measure(PlainFont(), em, text).x;
+            ImGui::GetWindowDrawList()->AddText(PlainFont(), em, ImVec2(s_valueX + s_valueW - em * 0.4f - tw, y - em * 0.5f),
+                                                s_rowLit ? IM_COL32_WHITE : kAsh, text);
+            return changed;
+        }
+
+        // A button: words on a brush stroke.
+        static bool PaintButton(const char* label)
+        {
+            const float em = ImGui::GetFontSize(), h = em * 1.9f;
+            const std::string text = Lower(label);
+            const float tw = Measure(PlainFont(), em, text.c_str()).x;
+            const ImVec2 lo = ImGui::GetCursorScreenPos(), sz(tw + em * 2.4f, h), hi(lo.x + sz.x, lo.y + h);
+            const bool pressed = ImGui::InvisibleButton(label, sz);
+            const bool hot = ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            if (BloodTextures* art = Blood())
+                Stroke(dl, art->button, art->buttonGlow, lo, hi, hot ? IM_COL32(226, 12, 8, 255) : IM_COL32(118, 5, 5, 235), hot ? 0.7f : 0.0f);
+            dl->AddText(PlainFont(), em, ImVec2(lo.x + em * 1.05f, lo.y + (h - em) * 0.5f), hot ? IM_COL32_WHITE : kBone, text.c_str());
+            return pressed;
+        }
+        static bool RowButton(const char* label, const char* button, const char* help = nullptr)
+        {
+            Row(label, help);
+            ImGui::PushID(label);
+            // The whole value is the button: the slash already shows it is chosen.
+            const bool pressed = ImGui::InvisibleButton("##v", ImVec2(s_valueW, ImGui::GetFrameHeight()));
+            RowItem();
+            const float em = ImGui::GetFontSize(), y = s_rowAt.y - em * kRowEm * 0.5f, w = Measure(PlainFont(), em, button).x;
+            const float x = s_valueX + (s_valueW - w) * 0.5f;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            if (BloodTextures* art = Blood(); art && !s_rowLit)
+                Stroke(dl, art->button, art->buttonGlow, ImVec2(x - em * 1.05f, y - em * 0.85f), ImVec2(x + w + em * 1.35f, y + em * 0.85f),
+                       IM_COL32(118, 5, 5, 235), 0);
+            dl->AddText(PlainFont(), em, ImVec2(x, y - em * 0.5f), s_rowLit ? IM_COL32_WHITE : kBone, button);
+            ImGui::PopID();
+            return pressed;
+        }
+
         static void Note(const char* text)
         {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::TableNextColumn();
-            ImGui::PushTextWrapPos(0);
-            ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.5f, 1.0f), "%s", text);   // pale blood (the launcher red, lighter)
-            ImGui::PopTextWrapPos();
+            const float em = ImGui::GetFontSize(), size = em * 0.8f;
+            const ImVec2 at(s_rowAt.x + em * 1.9f, s_rowAt.y);
+            const float wrap = s_rowWidth - em * 3;
+            ImGui::GetWindowDrawList()->AddText(PlainFont(), size, at, IM_COL32(255, 198, 40, 255), text, nullptr, wrap);   // needs attention
+            s_rowAt.y += Measure(PlainFont(), size, text, wrap).y + em * 0.3f;
+        }
+
+        // A question over the menu, in the scratched frame. End with EndQuestion if it is open.
+        static bool BeginQuestion(const char* id)
+        {
+            const float em = ImGui::GetFontSize();
+            ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em * 1.6f, em * 1.3f));
+            ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.0f);
+            const bool open = ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar |
+                                                                      ImGuiWindowFlags_NoMove);
+            ImGui::PopStyleVar(2);
+            if (!open)
+                return false;
+            const ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->PushClipRectFullScreen();
+            Scratched(dl, a, ImVec2(a.x + s.x, a.y + s.y), em / 28, 31);
+            dl->PopClipRect();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const std::string title = Lower(id);
+            Torn(dl, em * 1.7f, at.x, at.y + em * 0.9f, kHot, title.c_str());
+            ImGui::Dummy(ImVec2(TornWidth(em * 1.7f, title.c_str()), em * 2.2f));
+            return true;
+        }
+        // Its buttons. The controller starts on Cancel, and B is Cancel (ImGui's own
+        // "back" leaves these open).
+        static bool EndQuestion(const char* yes)
+        {
+            ImGui::Dummy(ImVec2(1, ImGui::GetFontSize() * 0.4f));
+            const bool agreed = PaintButton(yes);
+            ImGui::SameLine();
+            const bool cancel = PaintButton("Cancel") || s_padBack;
+            ImGui::SetItemDefaultFocus();
+            if (agreed || cancel)
+            {
+                ImGui::CloseCurrentPopup();
+                s_stopWant = s_stopCount - 1, s_colWant = s_questionFrom;   // the cursor back to the button that asked
+            }
+            ImGui::EndPopup();
+            return agreed;
         }
 
 #if GAME_FR
@@ -1108,7 +1670,7 @@ namespace
                     sh::renderer::RecheckTextures();
                 }
             }
-            ImGui::EndTable();
+            EndRows();
         }
 #endif
 
@@ -1143,10 +1705,10 @@ namespace
             }
 #endif
             bool showFps = sh::options::ShowFps();
-            if (RowCheck("FPS counter", &showFps))
+            if (RowCheck("FPS counter", &showFps, "Shows the frame rate while you play."))
                 sh::options::SetShowFps(showFps);
 #if GAME_WET
-            ImGui::EndTable();
+            EndRows();
             TabMusic();
             if (!BeginRows("general2"))
                 return;
@@ -1158,7 +1720,7 @@ namespace
             if (RowCheck("Back up saves at start", &backups,
                          "Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept."))
                 sh::options::SetSaveBackups(backups);
-            ImGui::EndTable();
+            EndRows();
         }
 
         // Your music (music.cpp), in the General tab.
@@ -1183,7 +1745,7 @@ namespace
             {
                 int volume = sh::options::MusicVolume(), pick = volume;
                 Row("Volume");
-                ImGui::SliderInt("##musicvol", &pick, 0, 100, "%d%%");
+                Slider("##musicvol", &pick, 0, 100, "%d%%");
                 if (pick != volume)
                     sh::options::SetMusicVolume(pick);
                 bool shuffle = sh::options::MusicShuffle();
@@ -1224,7 +1786,7 @@ namespace
                 if (ImGui::Button("Look for new songs"))
                     sh::music::Rescan();
             }
-            ImGui::EndTable();
+            EndRows();
         }
 
         void TabDisplay()
@@ -1232,7 +1794,7 @@ namespace
             if (!BeginRows("display"))
                 return;
             bool fullscreen = s_window && s_window->window && s_window->window->IsFullscreen();
-            if (RowCheck("Borderless fullscreen", &fullscreen, "Also F11."))
+            if (RowCheck("Borderless fullscreen", &fullscreen, "Fills the screen. F11 does the same."))
             {
                 // Not while painting: switching resizes the swap chain the
                 // presenter is drawing into (that crashed in the driver).
@@ -1241,7 +1803,7 @@ namespace
             }
             {
                 bool remember = sh::options::RememberWindow();
-                if (RowCheck("Remember window size and position", &remember, "The window reopens where you left it."))
+                if (RowCheck("Remember window", &remember, "The window reopens at the size and position you left it."))
                     sh::options::SetRememberWindow(remember);
             }
             {
@@ -1270,7 +1832,7 @@ namespace
                 bool wide = sh::options::Widescreen();
                 if (RowCheck("Widescreen / ultrawide", &wide, "Fills 21:9 and 32:9 screens with a wider view. The game is told the screen's shape when it starts."))
                     sh::options::SetWidescreen(wide);
-                if (wide != (sh::GuestVideoWidth() > 1280))
+                if (wide != sh::options::RunningWidescreen())
                     Note("Restart the game to change this.");
             }
 #endif
@@ -1287,7 +1849,7 @@ namespace
             {
                 int fov = sh::options::Fov(), pick = fov;
                 Row("Field of view", "Horizontal, at 16:9. 90 is the game's own.");
-                ImGui::SliderInt("##fov", &pick, 60, 130, "%d\xC2\xB0");
+                Slider("##fov", &pick, 60, 130, "%d\xC2\xB0");
                 if (pick != fov)
                     sh::options::SetFov(pick);
             }
@@ -1296,7 +1858,7 @@ namespace
             {
                 int fov = sh::options::CameraFov(), pick = fov;
                 Row("Field of view", "The camera's view, in percent of the game's own (100%). Wider shows more around Rick.");
-                ImGui::SliderInt("##camfov", &pick, 50, 250, "%d%%");
+                Slider("##camfov", &pick, 50, 250, "%d%%");
                 if (pick != fov)
                     sh::options::SetCameraFov(pick);
             }
@@ -1308,15 +1870,14 @@ namespace
                     if (speed >= kCamPresets[i])
                         cur = i;
                 int pick = cur;
-                Row("Camera left/right (experimental)", "How fast the right stick turns the camera left and right. Off = the game's own speed.");
-                ImGui::Combo("##camspeed", &pick, kCamNames, IM_ARRAYSIZE(kCamNames));
-                if (pick != cur)
+                if (RowCombo("Camera left / right", &pick, kCamNames, IM_ARRAYSIZE(kCamNames),
+                             "Experimental: how fast the right stick turns the camera left and right. Off is the game's own speed."))
                     sh::options::SetCameraSpeed(kCamPresets[pick]);
             }
             {
                 int speed = sh::options::CameraSpeedVertical(), pick = speed;
-                Row("Camera up/down (experimental)", "How fast the right stick turns the camera up and down, in percent of the game's own (100% = off).");
-                ImGui::SliderInt("##camspeedv", &pick, 25, 200, "%d%%");
+                Row("Camera up / down", "Experimental: how fast the right stick turns the camera up and down, in percent of the game's own (100% = off).");
+                Slider("##camspeedv", &pick, 25, 200, "%d%%");
                 if (pick != speed)
                     sh::options::SetCameraSpeedVertical(pick);
             }
@@ -1329,7 +1890,7 @@ namespace
 #else
                 Row("Field of view", "The game's camera field of view. 65 is the game's own.");
 #endif
-                ImGui::SliderInt("##camfov", &pick, 50, 110, "%d\xC2\xB0");
+                Slider("##camfov", &pick, 50, 110, "%d\xC2\xB0");
                 if (pick != fov)
                     sh::options::SetCameraFov(pick);
             }
@@ -1338,7 +1899,7 @@ namespace
             bool vsync = sh::options::Vsync();
             if (RowCheck("V-Sync", &vsync, "No tearing. Turn off for G-Sync / FreeSync. Takes effect at the next start."))
                 sh::options::SetVsync(vsync);
-            ImGui::EndTable();
+            EndRows();
         }
 
 #if GAME_SH
@@ -1348,10 +1909,9 @@ namespace
             if (!BeginRows("cheats"))
                 return;
             bool god = sh::options::GodMode();
-            if (RowCheck("God mode", &god, "Rick takes no damage: the game's own \"take no damage\" switch "
-                                           "(Cond_TakeNoDamage) is turned on for him. Works at once."))
+            if (RowCheck("God mode", &god, "Rick takes no damage. Works at once."))
                 sh::options::SetGodMode(god);
-            ImGui::EndTable();
+            EndRows();
         }
 #endif
 
@@ -1374,7 +1934,7 @@ namespace
             }
             if (sh::gamesettings::SwitchesNeedRestart())
                 Note("Restart the game to apply these changes.");
-            ImGui::EndTable();
+            EndRows();
         }
 #endif
 
@@ -1387,7 +1947,7 @@ namespace
             int sharp = sh::options::Sharpness(), sharpPick = sharp;
             {
                 static const char* kNames[] = { "Off", "FXAA", "FXAA (extreme)", "SMAA (sharper)" };
-                RowCombo("Anti-aliasing", &aaPick, kNames, 4);
+                RowCombo("Anti-aliasing", &aaPick, kNames, 4, "Smooths jagged edges. SMAA keeps the picture sharpest.");
             }
             {
                 static const char* kNames[] = { "Bilinear", "AMD CAS (sharpen)", "AMD FSR (upscale)", "NVIDIA NIS (upscale)" };
@@ -1395,8 +1955,8 @@ namespace
             }
             if (filterPick == 3)
             {
-                Row("NIS sharpness");
-                ImGui::SliderInt("##nis", &sharpPick, 0, 100, "%d%%");
+                Row("NIS sharpness", "How much NVIDIA NIS sharpens the picture.");
+                Slider("##nis", &sharpPick, 0, 100, "%d%%");
                 if (s_nisUnsupported)
                     Note("NIS needs the Direct3D 12 renderer; AMD FSR is used instead.");
             }
@@ -1411,14 +1971,14 @@ namespace
                 int b = sh::options::Brightness(), c = sh::options::Contrast(), g = sh::options::Gamma(),
                     sat = sh::options::Saturation();
                 int nb = b, nc = c, ng = g, ns = sat;
-                Row("Brightness");
-                ImGui::SliderInt("##brightness", &nb, -50, 50, "%d");
-                Row("Contrast");
-                ImGui::SliderInt("##contrast", &nc, 50, 150, "%d%%");
-                Row("Gamma");
-                ImGui::SliderInt("##gamma", &ng, 50, 150, "%d%%");
-                Row("Colour");
-                ImGui::SliderInt("##saturation", &ns, 0, 200, "%d%%");
+                Row("Brightness", "0 is the game's own.");
+                Slider("##brightness", &nb, -50, 50, "%d");
+                Row("Contrast", "100% is the game's own.");
+                Slider("##contrast", &nc, 50, 150, "%d%%");
+                Row("Gamma", "100% is the game's own.");
+                Slider("##gamma", &ng, 50, 150, "%d%%");
+                Row("Colour", "100% is the game's own. 0% is black and white.");
+                Slider("##saturation", &ns, 0, 200, "%d%%");
                 if (nb != b || nc != c || ng != g || ns != sat)
                 {
                     sh::options::SetColour(nb, nc, ng, ns);
@@ -1431,8 +1991,8 @@ namespace
                 RowCombo("Screen filter", &nsf, kFilters, 6, "A look laid over the final picture. The menus here are not affected.");
                 if (nsf != 0)
                 {
-                    Row("Filter strength");
-                    ImGui::SliderInt("##filterstrength", &nsfs, 0, 100, "%d%%");
+                    Row("Filter strength", "How strong the screen filter is.");
+                    Slider("##filterstrength", &nsfs, 0, 100, "%d%%");
                 }
                 if (nsf != sf || nsfs != sfs)
                 {
@@ -1441,7 +2001,7 @@ namespace
                 }
                 if (nb != 0 || nc != 100 || ng != 100 || ns != 100)
                 {
-                    if (ImGui::SmallButton("Reset picture"))
+                    if (RowButton("Picture", "Reset", "Brightness, contrast, gamma and colour back to the game's own."))
                     {
                         sh::options::SetColour(0, 100, 100, 100);
                         ApplyPostProcessing();
@@ -1452,7 +2012,7 @@ namespace
             {
                 int grain = sh::options::FilmGrain(), pick = grain;
                 Row("Film grain");
-                ImGui::SliderInt("##grain", &pick, 0, 100, "%d%%");
+                Slider("##grain", &pick, 0, 100, "%d%%");
                 if (pick != grain)
                 {
                     sh::options::SetFilmGrain(pick);
@@ -1494,7 +2054,7 @@ namespace
             if (RowCheck("Hide screen-edge frame", &borders, "The dark vignette / cinematic frame at the edges of the screen."))
                 sh::options::SetHideBorders(borders);
 #endif
-            ImGui::EndTable();
+            EndRows();
         }
 
         void TabPerformance()
@@ -1528,8 +2088,8 @@ namespace
                 if (index == 9)
                 {
                     int rate = fps ? fps : sh::options::MonitorRefreshRate(), pick = rate;
-                    Row("Custom rate");
-                    ImGui::SliderInt("##rate", &pick, 30, 360, "%d FPS");
+                    Row("Custom rate", "Any frame rate from 30 to 360 FPS.");
+                    Slider("##rate", &pick, 30, 360, "%d FPS");
                     if (pick != rate)
                         sh::options::SetFps(pick);
                 }
@@ -1579,7 +2139,7 @@ namespace
             if (RowCheck("Low-CPU GPU wait", &gpuWait, "The render thread sleeps while it waits for the GPU instead of spinning."))
                 sh::options::SetGpuWait(gpuWait);
 #endif
-            ImGui::EndTable();
+            EndRows();
         }
 
         void TabControls()
@@ -1589,6 +2149,7 @@ namespace
             for (size_t i = 0; i < pads.size(); i++)
                 if (!pads[i].empty())
                 {
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 1.9f);
                     ImGui::TextDisabled("Player %zu", i + 1);
                     ImGui::SameLine();
                     ImGui::TextUnformatted(pads[i].c_str());
@@ -1600,7 +2161,7 @@ namespace
             if (BeginRows("controls"))
             {
                 bool vibration = sh::options::Vibration();
-                if (RowCheck("Vibration", &vibration))
+                if (RowCheck("Vibration", &vibration, "Controller rumble."))
                     sh::options::SetVibration(vibration);
 #if GAME_DS
                 bool god = sh::options::GodMode();
@@ -1614,12 +2175,12 @@ namespace
                 if (RowCheck("Mouse aim", &aim, "The mouse turns the camera and aims. F1 or Alt+Tab frees the cursor."))
                     sh::options::SetMouseAim(aim);
                 int sens = sh::options::MouseSensitivity(), pick = sens;
-                Row("Mouse sensitivity");
-                ImGui::SliderInt("##sens", &pick, 1, 200);
+                Row("Mouse sensitivity", "How far the camera turns when the mouse moves.");
+                Slider("##sens", &pick, 1, 200);
                 if (pick != sens)
                     sh::options::SetMouseSensitivity(pick);
                 bool invert = sh::options::MouseInvertY();
-                if (RowCheck("Invert mouse Y", &invert))
+                if (RowCheck("Invert mouse Y", &invert, "Moving the mouse up looks down."))
                     sh::options::SetMouseInvertY(invert);
 #if GAME_DS || GAME_FR
                 bool native = sh::options::MouseNative();
@@ -1639,7 +2200,7 @@ namespace
                 if (RowCheck("Direct mouse aim", &direct, "Outside the normal third-person camera (turrets, vehicles, menus): turns by how far the mouse moves, with no stick speed limit. Off: the mouse acts as a stick there."))
                     sh::options::SetMouseDirect(direct);
 #endif
-                ImGui::EndTable();
+                EndRows();
             }
             ImGui::Spacing();
             DrawKeyboard();
@@ -1647,150 +2208,305 @@ namespace
 
         void DrawSettings(ImGuiIO& io, float scale)
         {
-            ApplyStyle(scale);
-            float em = ImGui::GetFontSize();
-            ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing,
-                                    ImVec2(0.5f, 0.5f));
-            float width = std::min(em * 44, io.DisplaySize.x * 0.95f);
-            ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, io.DisplaySize.y * 0.9f));
-            bool open = true;
+            // After the game's own menus, over the whole darkened screen: the sections as
+            // loose words along the top, the options as a plain list, help in a scratched
+            // frame at the right. Laid out for 1920 x 1080 and scaled to fit the window.
+            const float k = std::min(io.DisplaySize.x / 1920, io.DisplaySize.y / 1080), em = 28 * k;
+            const ImVec2 origin((io.DisplaySize.x - 1920 * k) * 0.5f, (io.DisplaySize.y - 1080 * k) * 0.5f);
+            auto at = [&](float x, float y) { return ImVec2(origin.x + x * k, origin.y + y * k); };
+            ApplyStyle(em / 11);
+            const float before = io.FontGlobalScale;
+            io.FontGlobalScale = s_fontRegular ? em / kOverlayFontPx : em / 10;
+            ImGui::PushFont(PlainFont());
+            BloodTextures* art = Blood();
+
+            ImGui::SetNextWindowPos(ImVec2(0, 0));
+            ImGui::SetNextWindowSize(io.DisplaySize);
             // Focus on opening, and after a controller press only if nothing has focus
             // (taking it every press closed an open drop-down list).
             if (!s_settingsShown || (s_padFocus && !ImGui::IsWindowFocused(ImGuiFocusedFlags_AnyWindow)))
                 ImGui::SetNextWindowFocus();   // so the controller drives this window
             s_padFocus = false;
+            if (!s_settingsShown)
+            {
+                s_focusSection = 0;
+                s_focusRow = io.BackendFlags & ImGuiBackendFlags_HasGamepad ? 3 : 0;
+            }
             s_settingsShown = true;
-            if (!ImGui::Begin("Splatterhouse Recompiled###settings", &open,
-                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar))
+            s_menuClose = false;
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            bool visible = ImGui::Begin("Splatterhouse Recompiled###settings", nullptr,
+                                        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground |
+                                            ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoSavedSettings);
+            ImGui::PopStyleVar();
+            if (!visible)
             {
                 ImGui::End();
+                ImGui::PopFont();
+                io.FontGlobalScale = before;
                 return;
             }
-            {
-                // Header: the title in bold blood red with drips running off it, the
-                // version beside it, a close button, and a blood rule under it (as
-                // the launcher's banner edge).
-                ImGui::PushFont(s_fontBold ? s_fontBold : ImGui::GetFont());
-                ImGui::SetWindowFontScale(1.3f);
-                ImGui::TextColored(ImVec4(0.80f, 0.06f, 0.06f, 1.0f), "SPLATTERHOUSE");
-                {
-                    // Drips: fixed spots under the letters, each a thin run with a drop.
-                    ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-                    ImDrawList* dl = ImGui::GetWindowDrawList();
-                    static const float kAt[] = { 0.05f, 0.17f, 0.31f, 0.46f, 0.58f, 0.74f, 0.9f };
-                    static const float kLen[] = { 0.55f, 0.3f, 0.75f, 0.4f, 0.62f, 0.28f, 0.5f };
-                    float textH = hi.y - lo.y;
-                    for (size_t i = 0; i < sizeof(kAt) / sizeof(kAt[0]); i++)
-                    {
-                        float x = lo.x + (hi.x - lo.x) * kAt[i], y0 = hi.y - textH * 0.18f;
-                        float y1 = y0 + textH * kLen[i];
-                        dl->AddRectFilledMultiColor(ImVec2(x - 1.2f * scale, y0), ImVec2(x + 1.2f * scale, y1),
-                                                    IM_COL32(204, 16, 16, 255), IM_COL32(204, 16, 16, 255),
-                                                    IM_COL32(120, 4, 4, 255), IM_COL32(120, 4, 4, 255));
-                        dl->AddCircleFilled(ImVec2(x, y1), 2.3f * scale, IM_COL32(150, 6, 6, 255));
-                    }
-                }
-                ImGui::SameLine(0, em * 0.4f);
-                ImGui::TextColored(ImVec4(0.92f, 0.89f, 0.85f, 1.0f), "RECOMPILED");
-                ImGui::SetWindowFontScale(1.0f);
-                ImGui::PopFont();
-                ImGui::SameLine();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextDisabled("%s", SH_VERSION);
-                float closeW = ImGui::GetFrameHeight();
-                ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - closeW);
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-                if (ImGui::Button("X##close", ImVec2(closeW, closeW)))
-                    open = false;
-                ImGui::PopStyleColor();
-                ImVec2 a = ImGui::GetCursorScreenPos();
-                float w = ImGui::GetContentRegionAvail().x;
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-                dl->AddRectFilledMultiColor(a, ImVec2(a.x + w, a.y + 2 * scale), IM_COL32(204, 16, 16, 255),
-                                            IM_COL32(96, 4, 4, 40), IM_COL32(96, 4, 4, 40), IM_COL32(204, 16, 16, 255));
-                ImGui::Dummy(ImVec2(w, 4 * scale));
-            }
-            if (ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyResizeDown))
-            {
-                int tabIndex = 0;   // LB / RB select through s_tabRequest
-                auto tabFlags = [&]() { return s_tabRequest == tabIndex ? ImGuiTabItemFlags_SetSelected : 0; };
-                auto tabShown = [&]() { s_tabCurrent = tabIndex; };
-                if (ImGui::BeginTabItem("General", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabGeneral(); ImGui::EndTabItem(); }
-                tabIndex++;
-                if (ImGui::BeginTabItem("Display", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabDisplay(); ImGui::EndTabItem(); }
-                tabIndex++;
-                if (ImGui::BeginTabItem("Graphics", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabGraphics(); ImGui::EndTabItem(); }
-                tabIndex++;
+
+            struct Section { const char* name; const char* hint; std::function<void()> draw; };
+            const Section sections[] = {
+                { "General", "Language, button prompts and saves.", [&] { TabGeneral(); } },
+                { "Display", "Window, resolution, field of view and camera.", [&] { TabDisplay(); } },
+                { "Graphics", "Anti-aliasing, scaling and the look of the picture.", [&] { TabGraphics(); } },
 #if GAME_FR
-                if (ImGui::BeginTabItem("Character", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabCharacter(); ImGui::EndTabItem(); }
-                tabIndex++;
+                { "Character", "Jet Brody's look.", [&] { TabCharacter(); } },
 #endif
 #if GAME_DS
-                if (ImGui::BeginTabItem("Game", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabGame(); ImGui::EndTabItem(); }
-                tabIndex++;
+                { "Game", "The game's own settings.", [&] { TabGame(); } },
 #endif
+                { "Performance", "Frame rate and shader loading.", [&] { TabPerformance(); } },
+                { "Controls", "Controller, mouse and keyboard.", [&] { TabControls(); } },
 #if GAME_SH
-                if (ImGui::BeginTabItem("Cheats", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabCheats(); ImGui::EndTabItem(); }
-                tabIndex++;
+                { "Cheats", "God mode.", [&] { TabCheats(); } },
 #endif
-                if (ImGui::BeginTabItem("Performance", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabPerformance(); ImGui::EndTabItem(); }
-                tabIndex++;
-                if (ImGui::BeginTabItem("Controls", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); TabControls(); ImGui::EndTabItem(); }
-                tabIndex++;
-                if (ImGui::BeginTabItem("Achievements", nullptr, tabFlags())) { tabShown(); ImGui::Spacing(); DrawAchievements(scale); ImGui::EndTabItem(); }
-                tabIndex++;
-                s_tabCount = std::max(1, tabIndex);
-                s_tabRequest = -1;
-                ImGui::EndTabBar();
+                { "Achievements", "What you have unlocked so far.", [&] { DrawAchievements(k * 1.6f); } },
+            };
+            constexpr int count = int(std::size(sections));
+            s_tabCount = count;
+            if (s_tabRequest >= 0)   // LB / RB
+                s_tabCurrent = s_tabRequest;
+            s_tabRequest = -1;
+            s_tabCurrent = std::clamp(s_tabCurrent, 0, count - 1);
+            s_hint.clear();
+            s_rowFocus = s_rowFocusNext;
+            s_rowFocusNext = 0;
+            s_rowSeen = false;
+            s_stopNow = -1;
+            s_stopOn = -1;
+
+            // The buttons of what is being used: the Button prompts option, or on
+            // automatic the connected controller's own, or the keyboard's.
+            const int prompts = sh::options::ButtonPrompts();   // 0 automatic, 1 Xbox, 2 PlayStation, 3 keyboard
+            sh::HostPadState held;
+            const bool pad = prompts != 3 && sh::OverlayPadState(held);
+            bool ps = prompts == 2;
+            if (prompts == 0)
+                for (auto& name : sh::ConnectedControllers())
+                    ps |= name.find("PS") != std::string::npos || name.find("Dual") != std::string::npos;
+
+            // ---- The game behind, darkened, and the blood on the wall ----
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 end = io.DisplaySize;
+            dl->AddRectFilledMultiColor(ImVec2(0, 0), end, IM_COL32(6, 0, 0, 226), IM_COL32(16, 1, 1, 206), IM_COL32(16, 1, 1, 214), IM_COL32(6, 0, 0, 232));
+            if (art)
+            {
+                auto splat = [&](int which, float x, float y, float r, float alpha) {   // r: half its width, at 1080p
+                    const ImVec2 c = at(x, y);
+                    Picture(dl, art->splats[which], ImVec2(c.x - r * k, c.y - r * k), ImVec2(c.x + r * k, c.y + r * k), Fade(IM_COL32_WHITE, alpha));
+                };
+                splat(0, 1540, 350, 400, 1.0f);
+                splat(1, 1790, 800, 270, 0.9f);
+                splat(2, 10, 1065, 260, 0.85f);
+                splat(2, 1180, 1075, 170, 0.7f);
+                splat(1, 0, 330, 150, 0.7f);
+                static constexpr float kSpecks[][3] = { { 1190, 190, 26 }, { 1260, 470, 34 }, { 1845, 170, 30 }, { 1880, 520, 24 }, { 1150, 655, 30 },
+                                                        { 1330, 880, 22 }, { 1560, 905, 36 }, { 1245, 905, 20 }, { 1420, 1045, 24 }, { 1885, 1000, 30 },
+                                                        { 70, 640, 26 }, { 40, 820, 18 }, { 90, 175, 20 } };
+                for (auto& s : kSpecks)
+                    splat(3, s[0], s[1], s[2], 0.8f);
             }
 
-            ImGui::Spacing();
-            ImGui::Separator();
-            ImGui::Spacing();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("Saved automatically  \xC2\xB7  F1 or Back + Start closes  \xC2\xB7  LB / RB: tabs");
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Handheld preset"))
-                ImGui::OpenPopup("Use the handheld preset?");
-            if (ImGui::BeginPopupModal("Use the handheld preset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            // ---- The sections ----
+            const float y = at(0, 92).y, plain = 30 * k, torn = 58 * k;
+            auto badge = [&](const char* text, float x) {
+                const ImVec2 c = at(x, 92);
+                dl->AddRectFilled(ImVec2(c.x - 23 * k, c.y - 15 * k), ImVec2(c.x + 23 * k, c.y + 15 * k), IM_COL32(72, 64, 64, 255), 7 * k);
+                ImFont* font = s_fontBold ? s_fontBold : ImGui::GetFont();
+                const float size = 19 * k;
+                dl->AddText(font, size, ImVec2(c.x - Measure(font, size, text).x * 0.5f, c.y - size * 0.53f), kBone, text);
+            };
+            if (pad)
+            {
+                badge(ps ? "L1" : "LB", 116);
+                badge(ps ? "R1" : "RB", 1804);
+            }
+            float widths[count], total = 0;
+            std::string names[count];
+            for (int i = 0; i < count; i++)
+            {
+                names[i] = Lower(sections[i].name);
+                widths[i] = i == s_tabCurrent ? TornWidth(torn, names[i].c_str()) : Measure(PlainFont(), plain, names[i].c_str()).x;
+                total += widths[i];
+            }
+            const float gap = (1540 * k - total) / (count - 1);
+            float x = at(190, 0).x;
+            s_sectionLit = -1;
+            for (int i = 0; i < count; i++)
+            {
+                ImGui::SetCursorScreenPos(ImVec2(x - gap * 0.4f, y - 40 * k));
+                ImGui::PushID(i);
+                if (ImGui::InvisibleButton("section", ImVec2(widths[i] + gap * 0.8f, 80 * k)))
+                {
+                    s_tabRequest = i;
+                    if (io.NavVisible)   // picked with a controller: on to its options
+                        s_focusRow = 2;
+                }
+                if (s_focusSection > 0 && i == s_tabCurrent)
+                {
+                    s_focusSection--;
+                    FocusItem();
+                }
+                const bool focus = ImGui::IsItemFocused() && io.NavVisible, hot = ImGui::IsItemHovered() || focus;
+                if (focus)
+                    s_sectionLit = i;
+                ImGui::PopID();
+                if (hot)
+                    s_hint = sections[i].hint;
+                if (i == s_tabCurrent)
+                {
+                    if (art)
+                        Stroke(dl, art->tab, art->tabGlow, ImVec2(x - 48 * k, y - 46 * k), ImVec2(x + widths[i] + 62 * k, y + 46 * k),
+                               focus ? IM_COL32(205, 8, 6, 255) : IM_COL32(112, 4, 4, 235), focus ? 0.6f : 0.25f);
+                    Torn(dl, torn, x, y, focus ? IM_COL32(255, 242, 234, 255) : kHot, names[i].c_str(), IM_COL32(44, 0, 0, 120));
+                }
+                else
+                    Crooked(dl, plain, x, y, hot ? kBone : kRed, names[i].c_str(), (i % 2 ? -0.024f : 0.022f) + i * 0.002f);
+                x += widths[i] + gap;
+            }
+
+            // ---- The options ----
+            ImGui::SetCursorScreenPos(at(110, 178));
+            ImGui::PushID(s_tabCurrent);   // each section keeps its own scroll position
+            if (ImGui::BeginChild("options", ImVec2(1050 * k, 772 * k), false, ImGuiWindowFlags_NavFlattened))
+            {
+                Scroll();
+                ImGui::Dummy(ImVec2(1, 8 * k));   // room for the first row's glow
+                sections[s_tabCurrent].draw();
+            }
+            s_focusRow = s_rowSeen ? s_focusRow : 0;
+            ImGui::EndChild();
+            ImGui::PopID();
+
+            // ---- What the chosen option does ----
+            {
+                const ImVec2 lo = at(1225, 560), hi = at(1800, 800);
+                dl->AddRectFilled(lo, hi, IM_COL32(8, 2, 2, 200));
+                Scratched(dl, lo, hi, k, 8);
+                const char* hint = s_hint.empty() ? sections[s_tabCurrent].hint : s_hint.c_str();
+                const float wrap = hi.x - lo.x - 60 * k, room = hi.y - lo.y - 50 * k;
+                float size = 27 * k;
+                while (size > 12 * k && Measure(PlainFont(), size, hint, wrap).y > room)
+                    size -= k;
+                dl->AddText(PlainFont(), size, at(1255, 586), kBone, hint, nullptr, wrap);
+            }
+
+            // ---- The foot ----
+            ImGui::SetCursorScreenPos(at(176, 981));
+            if (PaintButton("Reset to defaults"))
+                ImGui::OpenPopup("Reset all options?"), s_questionFrom = 0;
+            Stop(0);
+            ImGui::SameLine(0, 22 * k);
+            if (PaintButton("Handheld preset"))
+                ImGui::OpenPopup("Use the handheld preset?"), s_questionFrom = 1;
+            Stop(1);
+            ImGui::SameLine(0, 22 * k);
+            if (PaintButton("Quit to desktop"))
+                ImGui::OpenPopup("Quit Splatterhouse?"), s_questionFrom = 2;
+            Stop(2);
+            s_stopCount = s_stopNow + 1;
+            s_stopWant = -1;
+            {
+                ImFont* words = s_fontItalic ? s_fontItalic : PlainFont();
+                ImFont* bold = s_fontBold ? s_fontBold : ImGui::GetFont();
+                const float size = 25 * k, r = 17 * k, middle = at(0, 1008).y;
+                float px = at(1800, 0).x;
+                enum Shape { Letter, Circle, Cross };
+                // Right to left: the word, then its button. Returns true if it was clicked.
+                auto prompt = [&](const char* id, const char* letter, const char* word, ImU32 col, Shape shape) {
+                    const float ww = Measure(words, size, word).x, kw = shape == Letter && std::strlen(letter) > 1 ? 46 * k : r * 2;
+                    const ImVec2 lo(px - ww - kw - 10 * k, middle - 22 * k);
+                    ImGui::SetCursorScreenPos(lo);
+                    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+                    const bool clicked = ImGui::InvisibleButton(id, ImVec2(px - lo.x, 44 * k));
+                    ImGui::PopItemFlag();
+                    dl->AddText(words, size, ImVec2(px - ww, middle - size * 0.52f), ImGui::IsItemHovered() ? kHot : kRed, word);
+                    const ImVec2 c(lo.x + kw * 0.5f, middle);
+                    const float line = std::max(1.5f, 3 * k), s = 7 * k;
+                    if (kw > r * 2)
+                        dl->AddRectFilled(ImVec2(lo.x, middle - 15 * k), ImVec2(lo.x + kw, middle + 15 * k), IM_COL32(72, 64, 64, 255), 7 * k);
+                    else
+                    {
+                        dl->AddCircleFilled(c, r, IM_COL32(16, 10, 10, 255), 32);
+                        dl->AddCircle(c, r - line * 0.5f, shape == Letter ? col : IM_COL32(112, 104, 108, 255), 32, line);
+                    }
+                    if (shape == Circle)
+                        dl->AddCircle(c, 8 * k, col, 24, line);
+                    else if (shape == Cross)
+                    {
+                        dl->AddLine(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), col, line);
+                        dl->AddLine(ImVec2(c.x + s, c.y - s), ImVec2(c.x - s, c.y + s), col, line);
+                    }
+                    else
+                    {
+                        const float ks = 20 * k;
+                        dl->AddText(bold, ks, ImVec2(c.x - Measure(bold, ks, letter).x * 0.5f, middle - ks * 0.53f), kw > r * 2 ? kBone : col, letter);
+                    }
+                    px = lo.x - 34 * k;
+                    return clicked;
+                };
+                if (pad)
+                {
+                    s_menuClose |= prompt("back", "B", "Back", ps ? IM_COL32(246, 112, 108, 255) : IM_COL32(226, 58, 48, 255), ps ? Circle : Letter);
+                    prompt("select", "A", "Select", ps ? IM_COL32(142, 184, 246, 255) : IM_COL32(74, 186, 78, 255), ps ? Cross : Letter);
+                }
+                else
+                    s_menuClose |= prompt("back", "F1", "Close", kBone, Letter);
+                const float vs = 17 * k;
+                dl->AddText(PlainFont(), vs, ImVec2(at(1800, 0).x - Measure(PlainFont(), vs, SH_VERSION).x, at(0, 1042).y), IM_COL32(140, 124, 122, 200), SH_VERSION);
+            }
+
+            if (BeginQuestion("Reset all options?"))
+            {
+                ImGui::TextUnformatted("Every option goes back to its default.");
+                ImGui::TextDisabled("Kept: key and mouse bindings, fullscreen and monitor,\nresolution, anti-aliasing and scaling.");
+                if (EndQuestion("Reset"))
+                {
+                    sh::options::ResetDefaults();
+                    ApplyPostProcessing();
+                }
+            }
+            if (BeginQuestion("Use the handheld preset?"))
             {
                 ImGui::TextUnformatted("For handheld PCs (Ryzen Z1 Extreme and similar):");
-                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
+                ImGui::TextDisabled("720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on,\nshaders built before play.");
                 ImGui::TextDisabled("The resolution and V-Sync change at the next start.");
-                ImGui::Spacing();
-                if (ImGui::Button("Apply"))
+                if (EndQuestion("Apply"))
                 {
                     sh::options::ApplyHandheldPreset();
-                    ImGui::CloseCurrentPopup();
+                    ApplyPostProcessing();
                 }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel"))
-                    ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
             }
-            float quitWidth = ImGui::CalcTextSize("Quit to desktop").x + ImGui::GetStyle().FramePadding.x * 2;
-            ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - quitWidth);
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.50f, 0.03f, 0.03f, 1.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.08f, 0.07f, 1.0f));
-            if (ImGui::Button("Quit to desktop"))
-                ImGui::OpenPopup("Quit Splatterhouse?");
-            ImGui::PopStyleColor(2);
-            if (ImGui::BeginPopupModal("Quit Splatterhouse?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            if (BeginQuestion("Quit Splatterhouse?"))
             {
                 ImGui::TextUnformatted("Progress since the last checkpoint will be lost.");
-                ImGui::Spacing();
-                if (ImGui::Button("Quit", ImVec2(em * 7, 0)))
+                if (EndQuestion("Quit"))
                 {
                     sh::renderer_host::Log("Quit to desktop (settings)");
                     sh::renderer_host::ExitProcess();
                 }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel", ImVec2(em * 7, 0)))
-                    ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
+            }
+            // SH_MENU_TRACE=1: log where the cursor is whenever it moves (tests).
+            static const bool trace = std::getenv("SH_MENU_TRACE") != nullptr;
+            if (trace)
+            {
+                static std::string last;
+                std::string now = std::string(sections[s_tabCurrent].name) + " / " +
+                                  (s_rowFocusNext ? "option " + s_cursorOn : s_sectionLit >= 0 ? std::string("sections")
+                                   : s_stopOn >= 0 && s_stopOn == s_stopCount - 1 ? "foot " + std::to_string(s_colOn)
+                                   : s_stopOn >= 0 ? "line " + std::to_string(s_stopOn) + "." + std::to_string(s_colOn)
+                                   : ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) ? std::string("pop-up") : std::string("elsewhere"));
+                if (now != last)
+                    sh::renderer_host::Log(("F1 cursor: " + now).c_str());
+                last = now;
             }
             ImGui::End();
-            if (!open)
+            ImGui::PopFont();
+            io.FontGlobalScale = before;
+            if (s_menuClose)
                 s_overlayOpen = false;
         }
 
@@ -1821,6 +2537,7 @@ namespace
         }
         s_immediateDrawer->SetPresenter(presenter);
         s_imgui = std::make_unique<xe::ui::ImGuiDrawer>(s_window->window.get(), 64);
+        PaintBlood();
         LoadOverlayFonts(s_imgui->GetIO());   // before the font texture is built
         s_imgui->SetPresenterAndImmediateDrawer(presenter, s_immediateDrawer.get());
         ApplyPostProcessing();
