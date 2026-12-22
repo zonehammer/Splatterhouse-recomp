@@ -408,8 +408,8 @@ namespace sh::gore
             {
                 const float u = x / k, v = y / k;
                 const float wx = u + (Fbm(u / 70, v / 70, 3) - 0.5f) * 90, wy = v + (Fbm(u / 70, v / 70, 4) - 0.5f) * 90;
-                float big = 0, small = 0;
-                const float d = Cracks(wx, wy, 250, 11, big), e = Cracks(wx + 40, wy, 88, 12, small);
+                float big = 0, fine = 0;
+                const float d = Cracks(wx, wy, 250, 11, big), e = Cracks(wx + 40, wy, 88, 12, fine);
                 const float wide = 3 + 9 * Fbm(u / 120, v / 120, 5, 2), hair = Smooth(0.52f, 0.66f, Fbm(u / 160, v / 160, 6, 2));
                 const float open = 1 - Smooth(wide * 0.35f, wide * 1.9f, d), thin = (1 - Smooth(0.6f, 3.2f, e)) * hair;
                 depth[size_t(y) * w + x] = std::max(open, thin * 0.6f);
