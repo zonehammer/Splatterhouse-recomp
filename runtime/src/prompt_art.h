@@ -23,7 +23,8 @@ namespace sh::prompt_art
 {
     enum class Symbol { None, Cross, Circle, Square, Triangle, L1, R1, L2, R2,
                         // Only redrawn with keyboard / mouse art:
-                        Start, LPress, RPress, Up, Down, Left, Right, LStick, RStick, Back };
+                        Start, LPress, RPress, Up, Down, Left, Right, LStick, RStick, Back,
+                        LeftRight };   // the D-pad with both arrows
 
     struct Rgba { uint8_t r, g, b, a; };
 
@@ -264,6 +265,7 @@ namespace sh::prompt_art
                 { '>', "0,.12 .62,.5 0,.88" },
                 { '^', "0,.7 .31,.2 .62,.7" },
                 { 'v', "0,.3 .31,.8 .62,.3" },
+                { '_', "0,.45 0,.85 .62,.85 .62,.45" },   // the space bar (tiny icons)
             };
             for (auto& f : kFont)
             {
@@ -623,7 +625,10 @@ namespace sh::prompt_art
         if (label)
         {
             // Light key name / mouse on the dark centre.
-            LabelStrokes(*label, cx, cy, inner * 1.5f, inner * 1.3f, segs, fills, width);
+            Label tiny = *label;
+            if (w <= 16 && tiny.text == "SPC")
+                tiny.text = "_";   // three letters don't fit in 16 pixels
+            LabelStrokes(tiny, cx, cy, inner * 1.5f, inner * (tiny.text == "_" ? 2.0f : 1.3f), segs, fills, width);
             sr = sg = sb = 236;
         }
         else
@@ -776,7 +781,10 @@ namespace sh::prompt_art
         int sr, sg, sb;
         if (label)
         {
-            LabelStrokes(*label, cx, cy, inner * 1.5f, inner * 1.3f, segs, fills, width);
+            Label tiny = *label;
+            if (w <= 16 && tiny.text == "SPC")
+                tiny.text = "_";   // three letters don't fit in 16 pixels
+            LabelStrokes(tiny, cx, cy, inner * 1.5f, inner * (tiny.text == "_" ? 2.0f : 1.3f), segs, fills, width);
             sr = sg = sb = 245;
         }
         else
@@ -915,45 +923,143 @@ namespace sh::prompt_art
         return Symbol::None;
     }
 
-    // Paint over the lettering (pixels much darker than a light shape, or much
-    // lighter than a dark one) with the shape around it, then draw the label.
-    // Splatterhouse's stick icons: a picture with a short white caption ("LS")
-    // drawn on its dark base in the bottom quarter. The caption is painted over
-    // with the base around it and the new label written in its place, in white.
-    inline bool RecaptionWhite(Rgba* px, int w, int h, const Label& label)
+    // Splatterhouse's lettered icons are fixed 64x64 pictures (matched by hash), so
+    // where their letters are is known: the bumpers' dark letters in the middle of
+    // a wide grey key, the triggers' on a tall one, the sticks' white caption (with
+    // a dark edge) over the bottom of the stick. The letters are painted over with
+    // the picture around them and the new label drawn in their place, at their size.
+    inline bool RelabelSh(Rgba* px, int w, int h, Symbol sym, const Label& label)
+    {
+        if (w != 64 || h != 64)
+            return false;
+        auto at = [&](int x, int y) -> Rgba& { return px[y * w + x]; };
+        auto between = [](const Rgba& a, const Rgba& b, float t, uint8_t alpha) {
+            auto m = [&](uint8_t p, uint8_t q) { return uint8_t(p + (q - p) * t); };
+            return Rgba{ m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), alpha };
+        };
+        const bool stick = sym == Symbol::LPress || sym == Symbol::RPress;
+        const bool trigger = sym == Symbol::L2 || sym == Symbol::R2;
+        const bool mouse = label.kind == Label::Kind::Mouse;
+        std::vector<Seg> segs;
+        std::vector<Box> fills;
+        float width = 1.5f, cx, cy, edgeW = 0;
+        uint8_t ink = 24;
+        if (stick)
+        {
+            for (int y = 47; y < 64; y++)
+                for (int x = 18; x <= 44; x++)
+                    at(x, y) = y >= 60 ? Rgba{ 0, 0, 0, 0 } : between(at(17, y), at(45, y), (x - 17) / 28.0f, at(x, y).a);
+            cx = 31.5f, cy = mouse ? 53.0f : 54.5f, ink = 250, edgeW = 3.0f;
+            LabelStrokes(label, cx, cy, 44, mouse ? 21.0f : 12 / 0.62f, segs, fills, width);
+        }
+        else if (trigger)
+        {
+            for (int x = 23; x <= 40; x++)
+                for (int y = 21; y <= 37; y++)
+                    at(x, y) = between(at(x, 20), at(x, 38), (y - 20) / 18.0f, at(x, y).a);
+            cx = 31.0f, cy = 29.5f;
+            const int n = mouse ? 0 : int(label.text.size());
+            if (n > 2)   // too long for the narrow key: one letter under the other
+                for (int i = 0; i < n; i++)
+                {
+                    float ly = cy + (i - (n - 1) * 0.5f) * 11.5f;
+                    Glyph(label.text[i], cx - 3.0f, ly - 4.5f, 9.5f, 9, segs);
+                    width = 2.0f;
+                }
+            else
+                LabelStrokes(label, cx, cy, mouse ? 19.0f : 18.5f, mouse ? 26.0f : 11 / 0.62f, segs, fills, width);
+        }
+        else
+        {
+            for (int y = 23; y <= 36; y++)
+                for (int x = 21; x <= 44; x++)
+                    at(x, y) = between(at(20, y), at(45, y), (x - 20) / 25.0f, at(x, y).a);
+            cx = 32.0f, cy = 29.7f;
+            LabelStrokes(label, cx, cy, 48, mouse ? 21.0f : 10.5f / 0.62f, segs, fills, width);
+        }
+        if (!mouse)
+            width = std::max(width, 2.3f);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                Rgba& p = at(x, y);
+                float c = Coverage(float(x), float(y), segs, width, cx, cy, 0, &fills);
+                float e = edgeW > 0 ? std::max(c, Coverage(float(x), float(y), segs, width + edgeW, cx, cy, 0, &fills)) : c;
+                if (e <= 0)
+                    continue;
+                float dark = edgeW > 0 ? e * 0.85f : 0;
+                auto mix = [&](uint8_t v) { float d = v * (1 - dark); return uint8_t(d + (ink - d) * c); };
+                p = { mix(p.r), mix(p.g), mix(p.b), std::max(p.a, uint8_t(255 * e)) };
+            }
+        return true;
+    }
+
+    // Splatterhouse's Start and Back icons: a grey button with a white caption over
+    // it, a clear row between them. The caption is taken away and the new one
+    // written in its place, white with the same soft dark edge.
+    inline bool RecaptionTop(Rgba* px, int w, int h, const Label& label)
+    {
+        auto clear = [&](int y) {
+            for (int x = 0; x < w; x++)
+                if (px[y * w + x].a > 20)
+                    return false;
+            return true;
+        };
+        int top = 0;
+        while (top < h && clear(top))
+            top++;
+        int gap = top;
+        while (gap < h && !clear(gap))
+            gap++;
+        if (gap - top < 6 || gap > h / 2)
+            return false;   // not a caption over a button
+        for (int i = 0; i < gap * w; i++)
+            px[i] = { 0, 0, 0, 0 };
+        std::vector<Seg> segs;
+        std::vector<Box> fills;
+        float width = 1.5f, cx = w * 0.5f, cy = (top + gap) * 0.5f;
+        const bool mouse = label.kind == Label::Kind::Mouse;
+        LabelStrokes(label, cx, cy, w * 1.02f, mouse ? gap - top + 2.0f : (gap - top - 6) / 0.62f, segs, fills, width);
+        if (!mouse)
+            width = std::max(width, 2.6f);
+        for (int y = 0; y < gap; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float ink = Coverage(float(x), float(y), segs, width, cx, cy, 0, &fills);
+                float edge = Coverage(float(x), float(y), segs, width + 3.0f, cx, cy, 0, &fills);
+                uint8_t l = uint8_t(253 * ink);
+                px[y * w + x] = { l, l, l, uint8_t(255 * std::max(ink, edge)) };
+            }
+        return true;
+    }
+
+    // Splatterhouse's D-pad icons: a grey disc with a white arrow on the direction
+    // to press. For a key that isn't that arrow key, the arrow is painted over
+    // and the key's name written in the middle.
+    inline bool RelabelDpad(Rgba* px, int w, int h, const Label& label)
     {
         auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };
-        int top = h * 72 / 100;
         std::vector<uint8_t> mask(size_t(w) * h, 0);
-        int x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
-        for (int y = top; y < h; y++)
-            for (int x = 0; x < w; x++)
-                if (px[y * w + x].a >= 200 && lum(px[y * w + x]) > 185)
-                {
-                    mask[y * w + x] = 1;
-                    x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
-                    n++;
-                }
-        if (n < 6)
+        int n = 0;
+        for (int i = 0; i < w * h; i++)
+            if (px[i].a >= 200 && lum(px[i]) > 215)
+                mask[i] = 1, n++;
+        if (n < 12)
             return false;
-        // The letters' soft edges: anything lighter than the dark base next to them.
-        for (int y = std::max(top - 1, 0); y < h; y++)
-            for (int x = 0; x < w; x++)
-                if (!mask[y * w + x] && px[y * w + x].a >= 128 && lum(px[y * w + x]) > 80)
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int xx = x + dx, yy = y + dy;
-                            if (xx >= 0 && yy >= 0 && xx < w && yy < h && mask[yy * w + xx] == 1)
-                                mask[y * w + x] = 2;
-                        }
-        // Paint over from the outside in with the average of the unmasked neighbours.
+        std::vector<uint8_t> grown = mask;   // the arrow's soft edges
+        for (int y = 2; y < h - 2; y++)
+            for (int x = 2; x < w - 2; x++)
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dx = -2; dx <= 2; dx++)
+                        if (mask[(y + dy) * w + x + dx])
+                            grown[y * w + x] = 1;
+        mask.swap(grown);
         for (int pass = 0; pass < 32; pass++)
         {
             bool left = false;
             std::vector<uint8_t> next = mask;
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            for (int y = 1; y < h - 1; y++)
+                for (int x = 1; x < w - 1; x++)
                 {
                     if (!mask[y * w + x])
                         continue;
@@ -961,44 +1067,42 @@ namespace sh::prompt_art
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
-                            int xx = x + dx, yy = y + dy;
-                            if (xx < 0 || yy < 0 || xx >= w || yy >= h || mask[yy * w + xx] || px[yy * w + xx].a < 128)
+                            const Rgba& q = px[(y + dy) * w + x + dx];
+                            if (mask[(y + dy) * w + x + dx] || q.a < 200)
                                 continue;
-                            r += px[yy * w + xx].r; g += px[yy * w + xx].g; b += px[yy * w + xx].b; k++;
+                            r += q.r; g += q.g; b += q.b; k++;
                         }
                     if (!k)
                     {
                         left = true;
                         continue;
                     }
-                    px[y * w + x].r = uint8_t(r / k); px[y * w + x].g = uint8_t(g / k); px[y * w + x].b = uint8_t(b / k);
+                    px[y * w + x] = { uint8_t(r / k), uint8_t(g / k), uint8_t(b / k), px[y * w + x].a };
                     next[y * w + x] = 0;
                 }
             mask.swap(next);
             if (!left)
                 break;
         }
-        // The new caption, white, in the old one's box (a little wider for long labels).
         std::vector<Seg> segs;
         std::vector<Box> fills;
-        float width = 1.5f;
-        float cx = (x0 + x1 + 1) * 0.5f, cy = (y0 + y1 + 1) * 0.5f;
-        float bh = float(y1 - y0 + 1) * 1.15f, bw = std::max(float(x1 - x0 + 1) * 1.3f, bh * 1.6f);
-        LabelStrokes(label, cx, cy, std::min(bw, float(w) * 0.8f), bh, segs, fills, width);
+        float width = 1.5f, cx = w * 0.5f, cy = h * 0.46f;
+        LabelStrokes(label, cx, cy, w * 0.72f, h * 0.55f, segs, fills, width);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++)
             {
-                float c = Coverage(float(x), float(y), segs, width, cx, cy, 0, &fills);
-                if (c <= 0 || px[y * w + x].a < 128)
-                    continue;
                 Rgba& p = px[y * w + x];
-                p.r = uint8_t(p.r + (245 - p.r) * c);
-                p.g = uint8_t(p.g + (245 - p.g) * c);
-                p.b = uint8_t(p.b + (245 - p.b) * c);
+                float ink = Coverage(float(x), float(y), segs, width, cx, cy, 0, &fills);
+                float edge = Coverage(float(x), float(y), segs, width + 2.5f, cx, cy, 0, &fills) * 0.7f;
+                auto mix = [&](uint8_t v) { float d = v * (1 - edge); return uint8_t(d + (245 - d) * ink); };
+                if (p.a >= 128)
+                    p = { mix(p.r), mix(p.g), mix(p.b), p.a };
             }
         return true;
     }
 
+    // Paint over the lettering (pixels much darker than a light shape, or much
+    // lighter than a dark one) with the shape around it, then draw the label.
     inline bool Relabel(Rgba* px, int w, int h, const Label& label, float weight = 1.3f, float inkScale = 1.0f)
     {
         auto lum = [](const Rgba& p) { return (p.r * 3 + p.g * 6 + p.b) / 10; };

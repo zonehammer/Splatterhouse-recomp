@@ -1694,7 +1694,7 @@ namespace
                 static const char* kNames[] = { "Automatic", "Xbox", "PlayStation", "Keyboard / mouse" };
                 int pick = sh::options::ButtonPrompts();
                 if (RowCombo("Button prompts", &pick, kNames, 4,
-#if GAME_FR
+#if GAME_FR || GAME_SH
                              "Automatic: keyboard and mouse keys with no controller connected, PlayStation symbols "
                              "with a PlayStation controller, Xbox otherwise. Changes straight away."))
 #else
