@@ -36,6 +36,7 @@ nothing derived from the game is ever committed.
 
 **What's new since 1.0.0**
 
+- **Next release: the launcher and F1 menu redrawn again.** Cracked stone, wet dripping headings, bone spikes, sliders like the game's own health bar and the mask's eyes for On / Off, with the sections down the left. Both use the same layout.
 - **1.1.1: controller support is back in the launcher.** The updated launcher in 1.1.0 removed it by accident. D-pad or left stick moves, **A** selects, **B** goes back, **LB / RB** change section and **Start** plays.
 - **1.1.0: a new look.** The F1 menu and the launcher are redrawn in the style of the game's own menus: torn lettering, blood slashes and a help box for every option. Both have the same sections, and both fit a 1280x720 screen. The F1 menu can also put every option back to its default.
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
@@ -96,7 +97,8 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 - Launcher: **Updates**, **Report a bug**, **Controller test** and **Achievements**.
 
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
-stick move, left / right change an option, A selects, LB / RB change section, B closes the menu.
+stick move through the sections; right or A goes into the open one. There left / right change an option,
+A selects and B goes back, then closes the menu. LB / RB change section from anywhere.
 
 Problems: use **Help > Report a bug** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
