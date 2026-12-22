@@ -93,7 +93,7 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 **Other**
 - **Shader cache**, **Don't wait for new shaders** and **Build all cached shaders before starting**.
 - **Achievement pop-ups** and **Back up saves at start**.
-- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **DLC**: your own DLC and the PS3 mask.
+- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **DLC**: your own DLC and the PS3 mask; **Mask maker**: make masks of your own (launcher).
 - Launcher: **Updates**, **Report a bug**, **Controller test** and **Achievements**.
 
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
@@ -147,6 +147,19 @@ The launcher's **General > DLC** button installs downloadable content from your 
 
 Start (or restart) the game afterwards: the arenas are in Survival Arena, the masks on the mask
 select screen.
+
+### Mask maker
+
+The launcher's **General > Mask maker** makes masks of your own for Rick, before you play:
+
+- Start from a mask you have: the one on the Xbox 360 disc, your DLC masks, or the PS3 one.
+- Dye it, make it darker or lighter, paint on it in 3D (drag beside the mask or with the right button to
+  turn it, wheel to zoom; **Both sides at once** paints both halves), or put your own picture on it.
+- **Save** gives it a name and adds it to the game's mask select screen, beside your other masks, which
+  stay as they are. Pick it under **Start from** later to change or delete it.
+
+It repaints masks; their shape stays. A mask you make holds parts of the game's own model, so it is for your
+own copy only: don't share the files.
 
 ## Building by hand
 
