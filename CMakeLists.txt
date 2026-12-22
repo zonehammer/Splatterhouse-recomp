@@ -171,11 +171,14 @@ include(cmake/sdl.cmake)
 # ---------------------------------------------------------------------------
 if(WIN32)
     enable_language(RC)
-    add_executable(SplatterhouseLauncher WIN32 launcher/launcher.cpp launcher/launcher.rc)
+    set(SH_MSPACK_DIR ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party/mspack)   # LZX: the disc's packed files (maskfile.h)
+    add_executable(SplatterhouseLauncher WIN32 launcher/launcher.cpp launcher/launcher.rc ${SH_MSPACK_DIR}/lzxd.c)
+    set_source_files_properties(${SH_MSPACK_DIR}/lzxd.c PROPERTIES COMPILE_DEFINITIONS HAVE_CONFIG_H INCLUDE_DIRECTORIES ${SH_MSPACK_DIR})
     set_target_properties(SplatterhouseLauncher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/runtime)
     target_compile_definitions(SplatterhouseLauncher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN)
     target_include_directories(SplatterhouseLauncher PRIVATE ${SH_VERSION_INCLUDE} ${CMAKE_SOURCE_DIR}/runtime/src
-                               ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party/stb)   # stb_image.h: zlib for ps3mask.h
+                               ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party/stb   # stb_image.h: zlib for ps3mask.h
+                               ${CMAKE_SOURCE_DIR}/thirdparty/xenia/third_party)       # mspack/lzx.h
     target_link_libraries(SplatterhouseLauncher PRIVATE comctl32 comdlg32 shell32 winhttp advapi32 winmm ole32 windowscodecs uuid dxgi)
     if(SH_HAVE_SDL)   # controllers in the launcher, as in the game
         target_link_libraries(SplatterhouseLauncher PRIVATE SDL2::SDL2-static)

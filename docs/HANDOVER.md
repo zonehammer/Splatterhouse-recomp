@@ -73,3 +73,12 @@ Positions are on a 1920 x 1080 page, scaled to the window. The F1 menu moves the
 "F1 cursor: section / option"; drive it with `SH_AUTOPRESS` (see `input.cpp`: `MENU`, `TAP:DOWN:0.3`, `PROMPTS:1`).
 Launcher: `--snapshot file.png <section> <row>` saves a picture, and `LAUNCHER_TEST_SCREEN=1280x672@150` (work area @
 Windows scaling in percent) makes it lay itself out for that screen.
+
+## Mask maker
+
+A page of the launcher: `launcher/maskmaker.h` (window), `maskpaint.h` (3D view, brush, pictures), `maskfile.h` (the
+models). Saves go to the DLC folder as `CUSTOMMASKnn` packs; what is needed to change one later is in `game/hdd/masks`.
+- Mask NIFs come big endian (most) or little endian (skull, muertos). Textures: DXT1, linear in `NiPixelData`,
+  Xenos-tiled in `NiPersistentSrcTextureRendererData`. Repainted ones are always written as `NiPixelData`.
+- The disc's packed files (0FF512ED): at 12, block count << 6 (24 bits); from 16, 20 bits for each block's unpacked size;
+  header rounded up to 4 bytes. Each 32 KB of the file is its own LZX stream (17-bit window) of [u16 size][data] chunks.

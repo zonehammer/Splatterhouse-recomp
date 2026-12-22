@@ -37,6 +37,9 @@
 #include <thread>
 #include <vector>
 #include "pad.h"   // needs the standard headers and NOMINMAX from above
+#include "maskmaker.h"
+
+extern "C" void xenia_log(const char*, ...) {}   // what the LZX unpacker (thirdparty/xenia/third_party/mspack) logs with
 
 namespace fs = std::filesystem;
 
@@ -122,7 +125,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kHelp, kTabFirst,   // the sections, in order
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kMaskMaker, kHelp, kTabFirst,   // the sections, in order
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -965,6 +968,15 @@ namespace
         MessageBoxW(s_window, text.c_str(), L"Splatterhouse Launcher - DLC", added.empty() ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
+    void OpenMaskMaker()
+    {
+        sh::maskmaker::Open(s_window, DlcFolder(), s_gameDir, s_hddDir / L"masks", [] {
+            ShowSection(s_section);
+            InvalidateRect(s_window, nullptr, TRUE);
+            SetFocus(Item(kMaskMaker));
+        });
+    }
+
     void OpenSaves()
     {
         std::error_code ec;
@@ -1512,6 +1524,7 @@ namespace
               L"Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept.");
         Button(kSaves, L"Saves", L"Manage", L"Open the saves folder, back your saves up, or import them from a backup, Xenia or another PC.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own DLC (survival arenas and extra masks), or the PS3 version's mask from your own PS3 disc image.");
+        Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
         Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
 
         AddSection(L"Display", L"Window, resolution, field of view and camera.");
@@ -1617,13 +1630,23 @@ namespace
         pad.testText = kPadText;
         pad.tabEnter = VK_RIGHT;
         pad.lit = [] { return sh::ui::s_lit; };
-        pad.tab = [] { return Item(kTabFirst + s_section); };
+        pad.tab = [] { return Item(sh::maskmaker::IsOpen() ? int(sh::maskmaker::kBase) : kTabFirst + s_section); };
         pad.section = [](int by) {
+            if (sh::maskmaker::IsOpen())
+            {
+                sh::maskmaker::Turn(float(by) * 0.3f, 0);
+                return;
+            }
             const int count = int(s_sections.size());
             ShowSection((s_section + by + count) % count);
             SetFocus(Item(kTabFirst + s_section));
         };
         pad.play = [] {
+            if (sh::maskmaker::IsOpen())
+            {
+                PostMessageW(s_window, WM_COMMAND, sh::maskmaker::kSave, 0);
+                return;
+            }
             if (IsWindowEnabled(Item(kPlay)))
                 PostMessageW(s_window, WM_COMMAND, kPlay, 0);
         };
@@ -1645,6 +1668,8 @@ namespace
         switch (msg)
         {
         case WM_COMMAND:
+            if (sh::maskmaker::Command(LOWORD(wp)))
+                return 0;
             switch (LOWORD(wp))
             {
             case kPlay: Play(); return 0;
@@ -1668,6 +1693,7 @@ namespace
                             L"Handheld preset", MB_OK | MB_ICONINFORMATION);
                 return 0;
             case kAddDlc: AddDlc(); return 0;
+            case kMaskMaker: OpenMaskMaker(); return 0;
             case kSaves:
                 switch (ButtonMenu(kSaves, { { kMenuOpenSaves, L"Open the saves folder" },
                                              { 0, nullptr },
@@ -1724,7 +1750,13 @@ namespace
             }
             return 0;
         }
+        case WM_MOUSEWHEEL:
+            if (sh::maskmaker::IsOpen())
+                sh::maskmaker::Wheel(GET_WHEEL_DELTA_WPARAM(wp), { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
+            return 0;
         case WM_CLOSE:
+            if (sh::maskmaker::IsOpen() && !sh::maskmaker::MayLeave())
+                return 0;
             SaveSettings();   // keep changes even without playing
             DestroyWindow(hwnd);
             return 0;

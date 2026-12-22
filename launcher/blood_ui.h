@@ -270,6 +270,8 @@ namespace sh::ui
         int value = 0, lo = 0, hi = 100;
         bool on = false;   // a tab: its section is the open one
         bool dragging = false;
+        long swatch = -1;               // a button that stands for a colour: shown instead of its word
+        std::function<void()> changed;  // called when the player changes the value
     };
     inline RowData* Data(HWND h) { return reinterpret_cast<RowData*>(GetWindowLongPtrW(h, GWLP_USERDATA)); }
 
@@ -412,6 +414,13 @@ namespace sh::ui
         }
         if (d.kind == Kind::Button)
         {
+            if (d.swatch >= 0)
+            {
+                const int sw = K(190), sh = K(30);
+                c.Line(float(centre - sw / 2), float(mid), float(centre + sw / 2), float(mid), float(sh + K(6)), lit ? kPale : kDried, 1);
+                c.Line(float(centre - sw / 2), float(mid), float(centre + sw / 2), float(mid), float(sh), COLORREF(d.swatch), enabled ? 1.0f : 0.4f);
+                return;
+            }
             const std::wstring word = Upper(d.button);
             const int w = Letters(word, K(28), Face::Heavy).width + K(80);
             if (!lit)
@@ -505,6 +514,8 @@ namespace sh::ui
         else if (d.kind == Kind::Slider)
             d.value = std::clamp(d.value + by * std::max(1, (d.hi - d.lo) / 100), d.lo, d.hi);
         InvalidateRect(h, nullptr, FALSE);
+        if (d.changed)
+            d.changed();
     }
     inline void Press(HWND h)
     {
@@ -516,9 +527,12 @@ namespace sh::ui
             std::vector<MenuItem> items;
             for (size_t i = 0; i < d.items.size(); i++)
                 items.push_back({ int(i) + 1, d.items[i], int(i) == d.value });
-            if (int pick = PickFrom(GetParent(h), items, BelowValue(h), TPM_CENTERALIGN))
+            const int pick = PickFrom(GetParent(h), items, BelowValue(h), TPM_CENTERALIGN);
+            if (pick)
                 d.value = pick - 1;
             InvalidateRect(h, nullptr, FALSE);
+            if (pick && d.changed)
+                d.changed();
         }
         else if (d.kind != Kind::Slider)
             Clicked(h);
@@ -537,7 +551,7 @@ namespace sh::ui
     inline void FocusSections(HWND from)
     {
         for (HWND w = GetWindow(GetParent(from), GW_CHILD); w; w = GetWindow(w, GW_HWNDNEXT))
-            if (Data(w) && Data(w)->kind == Kind::Tab && Data(w)->on)
+            if (Data(w) && Data(w)->kind == Kind::Tab && Data(w)->on && IsWindowVisible(w))
                 SetFocus(w);
     }
 
@@ -551,6 +565,8 @@ namespace sh::ui
             const float lean = K(gore::kBarH) * gore::kBarLean, t = std::clamp((x - K(kValueX) - lean / 2) / (K(kSmearW) - lean), 0.0f, 1.0f);
             d->value = d->lo + int(std::lround(t * float(d->hi - d->lo)));
             InvalidateRect(h, nullptr, FALSE);
+            if (d->changed)
+                d->changed();
         };
         switch (msg)
         {
