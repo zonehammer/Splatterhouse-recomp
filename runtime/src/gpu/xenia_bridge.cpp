@@ -1686,7 +1686,7 @@ namespace
                 for (int i = 0; i < 6; i++)
                     if (kIds[i] == setting)
                         pick = i;
-                if (RowCombo("Language", &pick, kNames, 6, "Text and speech. Takes effect at the next start."))
+                if (RowCombo("Language", &pick, kNames, 6, "Menus and subtitles; speech stays English. Takes effect at the next start."))
                     sh::options::SetLanguage(kIds[pick]);
             }
 #if !GAME_FNC

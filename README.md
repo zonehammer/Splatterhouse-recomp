@@ -64,7 +64,7 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 - **Resolution**: 720p (original), 1440p or 2160p (4K).
 - **Borderless fullscreen**, **Show FPS counter**, **Remember window size and position**.
 - **Videos at 30 FPS** and **Skip intro movies**.
-- **Language**: automatic (Windows), English, Deutsch, Français, Español or Italiano.
+- **Language**: automatic (Windows), English, Deutsch, Français, Español or Italiano (menus and subtitles; speech stays English).
 
 **Graphics**
 - **Scaling**: bilinear, AMD CAS (sharpen), AMD FSR (upscale) or NVIDIA NIS (upscale), with an **NIS sharpness** slider.

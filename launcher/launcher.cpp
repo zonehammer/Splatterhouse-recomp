@@ -1516,7 +1516,7 @@ namespace
                 if (kLanguageIds[i] == lang)
                     pick = i;
             Combo(kLanguage, L"Language", { L"Automatic (Windows)", L"English", L"Deutsch", L"Français", L"Español", L"Italiano" }, pick,
-                  L"Text and speech.");
+                  L"Menus and subtitles; speech stays English.");
         }
         Combo(kPrompts, L"Button prompts", { L"Automatic", L"Xbox", L"PlayStation", L"Keyboard / mouse" }, clampIni("button_prompts", 0, 0, 3),
               L"Automatic: keyboard and mouse with no controller connected at startup, PlayStation symbols with a PlayStation controller, Xbox otherwise.");
