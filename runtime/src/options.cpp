@@ -228,6 +228,7 @@ namespace sh::options
             std::fprintf(f, "field_of_view = %d\n", s_cameraFov.load());
             std::fprintf(f, "# camera_speed: right stick horizontal camera turn speed (EXPERIMENTAL) in percent of the game's own: 100 off, 300 lowest, 600 low, 1200 medium, 2400 high (100 = as the game has it)\n");
             std::fprintf(f, "camera_speed = %d\n", s_cameraSpeed.load());
+            std::fprintf(f, "camera_fps_fixed = 1\n");   // camera_speed was reset to off once, after the FPS fix
             std::fprintf(f, "# camera_speed_vertical: right stick vertical camera turn speed (EXPERIMENTAL), 25-200 (100 = as the game has it)\n");
             std::fprintf(f, "camera_speed_vertical = %d\n", s_cameraSpeedV.load());
 #elif GAME_FR
@@ -460,6 +461,10 @@ namespace sh::options
         Log("Options: handheld preset");
     }
 
+    // Splatterhouse: set once camera_speed has been reset after the left/right
+    // FPS fix (v1.1.2), so earlier presets chosen to make up for it go back to off.
+    bool s_cameraFpsFixed = false;
+
     void Load()
     {
         const bool starting = s_defaults.empty();   // false: ResetDefaults, with the game running
@@ -574,6 +579,7 @@ namespace sh::options
 #if GAME_SH
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 250);
                 else if (!std::strcmp(key, "camera_speed")) s_cameraSpeed = Clamp(value, 50, 2400);
+                else if (!std::strcmp(key, "camera_fps_fixed")) s_cameraFpsFixed = value != 0;
                 else if (!std::strcmp(key, "camera_speed_vertical")) s_cameraSpeedV = Clamp(value, 25, 200);
 #elif GAME_FR
                 else if (!std::strcmp(key, "field_of_view")) s_cameraFov = Clamp(value, 50, 110);
@@ -598,6 +604,16 @@ namespace sh::options
                 else if (!std::strcmp(key, "fps60")) s_fps = value ? 60 : 30;   // earlier versions
             }
             std::fclose(f);
+#if GAME_SH
+            if (starting && !s_cameraFpsFixed)
+            {
+                if (s_cameraSpeed.load() != 100)
+                    Log("Options: camera left/right reset to off (%d%% was set before the FPS fix)", s_cameraSpeed.load());
+                s_cameraSpeed = 100;
+                s_cameraFpsFixed = true;
+                Save();
+            }
+#endif
         }
 #if !GAME_WET
         // Settings that only do something in WET (its game hooks, shaders and
