@@ -65,7 +65,8 @@ Key facts from splatterhouse-PC:
 
 ## F1 menu and launcher look
 
-`launcher/blood.h` makes the blood, brush strokes and torn lettering in code (nothing from the game's files); the F1
+`launcher/gore.h` (on `launcher/blood.h`) paints the stone, dripping letters, bone, health-bar sliders and eyes in code
+(nothing from the game's files) and holds the layout both menus share; the F1
 menu (`DrawSettings` in `runtime/src/gpu/xenia_bridge.cpp`) and the launcher (`launcher/blood_ui.h`) both draw with it.
 Positions are on a 1920 x 1080 page, scaled to the window. The F1 menu moves the controller's cursor itself
 (`FeedPad`, `Stop()`): call `Stop()` after any new control that isn't a `Row...` one. `SH_MENU_TRACE=1` logs

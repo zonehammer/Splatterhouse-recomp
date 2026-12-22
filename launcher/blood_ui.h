@@ -1,17 +1,20 @@
-// The launcher's window, painted like the F1 menu in the game (blood.h): sections
-// along the top, a plain list of options with the chosen one slashed with blood,
-// help in a scratched frame. Positions are the F1 menu's, at 1920 x 1080; K()
-// scales them to the window.
+// The launcher's window, painted like the F1 menu in the game (gore.h has the pictures
+// and the layout): the sections down the left on cracked stone, the open one's name in
+// wet, dripping paint over it, Rick above a dark slab with the options, the chosen one
+// slashed with blood, sliders as the game's health bar, help on a strip of bone.
+// Positions are in units of a 1920 x 1080 page; K() scales them to the window.
 //
 // Every option is one child control of the class below, so Tab, the arrow keys and
 // the mouse work as in any window. A row answers the messages of the control it
 // stands for: CB_* (a list), BM_*CHECK (on / off) and TBM_* (a slider).
 #pragma once
 
-#include "blood.h"
+#include "gore.h"
 #include "theme.h"
 
 #include <map>
+#include <memory>
+#include <tuple>
 #include <windowsx.h>
 
 namespace sh::ui
@@ -19,8 +22,8 @@ namespace sh::ui
     enum class Kind { Tab, List, Check, Slider, Button, Foot, Play, Help, Note };
 
     constexpr wchar_t kClass[] = L"SplatterhouseRow";
-    constexpr COLORREF kRed = RGB(214, 14, 10), kHot = RGB(255, 22, 12), kBone = RGB(236, 228, 222), kAsh = RGB(178, 170, 168),
-                       kPale = RGB(255, 242, 234), kDried = RGB(118, 5, 5), kFresh = RGB(205, 8, 6);
+    constexpr COLORREF kHot = RGB(255, 34, 20), kBone = RGB(232, 222, 200), kAsh = RGB(196, 186, 172), kPale = RGB(255, 246, 236),
+                       kDried = RGB(118, 5, 5), kFresh = RGB(205, 8, 6), kInk = RGB(34, 10, 8), kAmber = RGB(255, 190, 70);
 
     inline float s_k = 0.5625f;   // pixels per unit of the 1920 x 1080 layout
     inline int K(float v) { return int(std::lround(v * s_k)); }
@@ -109,194 +112,153 @@ namespace sh::ui
         }
     };
 
-    inline HFONT Font(float size, int weight = FW_NORMAL, bool italic = false, int tenths = 0)
+    // ---- Lettering ----
+    // Heavy for names and headings, plain for values and help. Drawn four times the size
+    // and shrunk (Windows' own small lettering is jagged), made once for each text and size.
+    enum class Face { Heavy, Plain };
+    struct Ink { blood::Mask mask; int width = 0, pad = 0, middle = 0; };   // middle: of the capitals, from the top
+    inline RECT DrawInk(blood::Mask& big, const std::wstring& text, Face face, int px, int spacing, int x, int y)
     {
-        static std::map<std::tuple<int, int, bool, int>, HFONT> cache;
-        HFONT& f = cache[{ K(size), weight, italic, tenths }];
-        if (!f)
-            f = CreateFontW(-K(size), 0, tenths, tenths, weight, italic, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, 0, ANTIALIASED_QUALITY, 0, L"Arial");
-        return f;
+        static const wchar_t* const kHeavy[] = { L"Impact", L"Arial Black", L"Arial", nullptr };
+        static const wchar_t* const kPlain[] = { L"Segoe UI", L"Arial", nullptr };
+        return theme::detail::TextMask(big.a, big.w, big.h, text.c_str(), face == Face::Heavy ? kHeavy : kPlain, px,
+                                       face == Face::Heavy ? FW_NORMAL : FW_SEMIBOLD, spacing, x, y, false);
     }
-    inline int Width(HDC dc, HFONT font, const std::wstring& text)
+    // Where the capitals of a face start and end, in parts of its size from the top of its line.
+    inline std::pair<float, float> Capitals(Face face)
     {
-        HGDIOBJ old = SelectObject(dc, font);
-        SIZE s{};
-        GetTextExtentPoint32W(dc, text.c_str(), int(text.size()), &s);
-        SelectObject(dc, old);
-        return s.cx;
+        static std::map<Face, std::pair<float, float>> cache;
+        auto [it, fresh] = cache.try_emplace(face, 0.2f, 0.9f);
+        if (fresh)
+        {
+            blood::Mask m(200, 260);
+            DrawInk(m, L"H", face, 100, 0, 40, 40);
+            int first = -1, last = -1;
+            for (int y = 0; y < m.h; y++)
+                for (int x = 0; x < m.w; x++)
+                    if (m.At(x, y) > 0.5f)
+                        first = first < 0 ? y : first, last = y;
+            if (first >= 0)
+                it->second = { (first - 40) / 100.0f, (last + 1 - 40) / 100.0f };
+        }
+        return it->second;
     }
-    // Plain lettering, made once for each text, size and slant. Drawn four times the size
-    // and shrunk: Windows' own small slanted text is jagged.
-    struct PlainText { blood::Mask ink; int width = 0, pad = 0; };
-    inline const PlainText& Letters(const std::wstring& text, int px, int tenths)
+    inline const Ink& Letters(const std::wstring& text, int px, Face face)
     {
-        static std::map<std::tuple<std::wstring, int, int>, PlainText> cache;
-        auto [it, fresh] = cache.try_emplace({ text, px, tenths });
-        PlainText& t = it->second;
+        static std::map<std::tuple<std::wstring, int, Face>, Ink> cache;
+        auto [it, fresh] = cache.try_emplace({ text, px, face });
+        Ink& t = it->second;
         if (!fresh || text.empty())
             return t;
-        static const wchar_t* const kFaces[] = { L"Arial", nullptr };
         constexpr int kMore = 4;
-        t.pad = px / 2;
+        t.pad = px / 3 + 2;
         const int h = px * 2, w = px * int(text.size() + 2);
         blood::Mask big(w * kMore, h * kMore);
-        const RECT box = theme::detail::TextMask(big.a, big.w, big.h, text.c_str(), kFaces, px * kMore, FW_NORMAL, 0, t.pad * kMore,
-                                                 int(px * kMore * (1 + 0.35f - 0.905f)), false);
+        const RECT box = DrawInk(big, text, face, px * kMore, face == Face::Heavy ? px * kMore / 24 : 0, t.pad * kMore, px * kMore / 4);
+        const auto caps = Capitals(face);
         t.width = int(box.right - box.left + kMore - 1) / kMore;
-        t.ink = blood::Mask(std::min(w, t.width + t.pad * 2), h);
-        const float turn = -tenths * 0.1f * 3.14159265f / 180, co = std::cos(turn), si = std::sin(turn), cx = float(t.pad), cy = h * 0.5f;
-        for (int y = 0; y < t.ink.h; y++)
-            for (int x = 0; x < t.ink.w; x++)
+        t.middle = int(std::lround(px / 4 + px * (caps.first + caps.second) * 0.5f));
+        t.mask = blood::Mask(std::min(w, t.width + t.pad * 2), h);
+        for (int y = 0; y < t.mask.h; y++)
+            for (int x = 0; x < t.mask.w; x++)
             {
                 float sum = 0;
                 for (int j = 0; j < kMore; j++)
                     for (int i = 0; i < kMore; i++)
-                    {
-                        const float dx = x + (i + 0.5f) / kMore - cx, dy = y + (j + 0.5f) / kMore - cy;
-                        sum += big.Get(int((cx + dx * co + dy * si) * kMore), int((cy - dx * si + dy * co) * kMore));
-                    }
-                t.ink.At(x, y) = std::pow(sum / (kMore * kMore), 0.8f);   // light on dark: a little fuller
+                        sum += big.At(x * kMore + i, y * kMore + j);
+                t.mask.At(x, y) = std::pow(sum / (kMore * kMore), 0.85f);   // light on dark: a little fuller
             }
         return t;
     }
-    // y is its middle; smaller if it is wider than `room`.
-    inline void Plain(Canvas& c, float size, int x, int y, int room, COLORREF col, const std::wstring& text, UINT align, int tenths = 0)
+    // y is the middle of the capitals; smaller if it is wider than `room`. Returns the width.
+    inline int Text(Canvas& c, Face face, float size, int x, int y, int room, COLORREF col, const std::wstring& text, UINT align = TA_LEFT,
+                    float shadow = 0.75f)
     {
-        int px = std::max(9, K(size));
-        while (px > 9 && Width(c.dc, Font(px / s_k), text) > room)
+        int px = std::max(8, K(size));
+        while (px > 8 && Letters(text, px, face).width > room)
             px--;
-        const PlainText& t = Letters(text, px, tenths);
-        const int left = align == TA_CENTER ? x - t.width / 2 : align == TA_RIGHT ? x - t.width : x;
-        c.Paint(t.ink, left - t.pad, y - t.ink.h / 2, col);
+        const Ink& t = Letters(text, px, face);
+        const int left = (align == TA_CENTER ? x - t.width / 2 : align == TA_RIGHT ? x - t.width : x) - t.pad, top = y - t.middle;
+        if (shadow > 0)
+            for (int d = 1; d <= std::max(1, K(2)); d++)
+                c.Paint(t.mask, left + d, top + d, RGB(0, 0, 0), shadow);
+        c.Paint(t.mask, left, top, col);
+        return t.width;
     }
 
-    inline std::wstring Lower(std::wstring s)
+    inline std::wstring Upper(std::wstring s)
     {
         for (auto& c : s)
-            c = wchar_t(towlower(c));
+            c = wchar_t(towupper(c));
         return s;
     }
 
-    // Torn lettering, made once for each text and size. The text's box is inset by `pad`.
-    struct TornText
+    // Wet, dripping letters (`units` tall capitals); the picture and where its text sits in it.
+    struct Wet { blood::Image image; int left = 0, middle = 0, width = 0; };
+    inline const Wet& Painted(const std::wstring& text, float units, float drip, gore::Rgb wet = gore::kWet)
     {
-        blood::Mask ink, rim;
-        int pad = 0, width = 0;
-    };
-    inline const TornText& Torn(const std::wstring& text, float size)
-    {
-        static std::map<std::pair<std::wstring, int>, TornText> cache;
-        const int px = std::max(6, K(size));
-        auto [it, fresh] = cache.try_emplace({ text, px });
-        TornText& t = it->second;
+        static std::map<std::tuple<std::wstring, int, int>, Wet> cache;
+        const int cap = std::max(8, K(units));
+        auto [it, fresh] = cache.try_emplace({ text, cap, int(wet.r) });
+        Wet& t = it->second;
         if (!fresh)
             return t;
-        static const wchar_t* const kFaces[] = { L"Impact", L"Arial Black", L"Arial", nullptr };
-        t.pad = px / 2;
-        const int h = px * 2, w = px * int(text.size() + 2);
-        // Drawn twice the size and halved, so that the tears stay crisp.
-        blood::Mask big(w * 2, h * 2);
-        const RECT box = theme::detail::TextMask(big.a, big.w, big.h, text.c_str(), kFaces, px * 2, FW_NORMAL, std::max(1, px / 8), t.pad * 2,
-                                                 px * 2 - int(px * 1.24f), false);
-        blood::Tear(big.a.data(), big.w, big.w, big.h, px * 2.0f, 7 + uint32_t(text.size()), 1.0f);
-        t.width = (box.right - box.left) / 2;
-        t.ink = blood::Mask(std::min(w, t.width + t.pad * 2), h);
-        for (int y = 0; y < t.ink.h; y++)
-            for (int x = 0; x < t.ink.w; x++)
-                t.ink.At(x, y) = (big.At(x * 2, y * 2) + big.At(x * 2 + 1, y * 2) + big.At(x * 2, y * 2 + 1) + big.At(x * 2 + 1, y * 2 + 1)) * 0.25f;
-        t.rim = t.ink;
-        blood::Blur(t.rim, std::max(1, px / 18));
-        for (float& a : t.rim.a)
-            a = blood::Clamp01(a * 2.6f);
+        const auto caps = Capitals(Face::Heavy);
+        const int px = int(cap / std::max(0.3f, caps.second - caps.first)), pad = cap / 4;
+        blood::Mask big((px * int(text.size() + 1) + pad * 2) * 2, int(cap * (1.5f + drip) + pad) * 2);
+        const RECT box = DrawInk(big, text, Face::Heavy, px * 2, px / 16, pad * 2, pad * 2 - int(px * 2 * caps.first));
+        t.width = int(box.right - box.left) / 2;
+        blood::Mask m(std::min(big.w / 2, t.width + pad * 2), big.h / 2);
+        for (int y = 0; y < m.h; y++)
+            for (int x = 0; x < m.w; x++)
+                m.At(x, y) = (big.At(x * 2, y * 2) + big.At(x * 2 + 1, y * 2) + big.At(x * 2, y * 2 + 1) + big.At(x * 2 + 1, y * 2 + 1)) * 0.25f;
+        t.left = pad, t.middle = pad + cap / 2;
+        t.image = gore::Painted(std::move(m), float(cap), pad + cap, 7 + uint32_t(text.size()) * 3, drip, true, wet);
         return t;
     }
-    inline void PaintTorn(Canvas& c, const std::wstring& text, float size, int x, int y, COLORREF col, float rim)
-    {
-        const TornText& t = Torn(text, size);
-        if (rim > 0)
-            c.Paint(t.rim, x - t.pad, y - t.ink.h / 2, RGB(36, 0, 0), rim);
-        c.Paint(t.ink, x - t.pad, y - t.ink.h / 2, col);
-    }
 
-    inline const blood::Mask& Stroke(int w, int h, uint32_t seed, float solid = 1)
+    // ---- Pictures used again and again ----
+    inline const blood::Image& Slash(int w, int h, uint32_t seed, gore::Rgb wet, float solid = 1.25f, int drips = 0)
     {
-        static std::map<std::tuple<int, int, uint32_t>, blood::Mask> cache;
-        blood::Mask& m = cache[{ w, h, seed }];
+        static std::map<std::tuple<int, int, uint32_t, int>, blood::Image> cache;
+        blood::Image& m = cache[{ w, h, seed, int(wet.r) }];
         if (!m.w)
-            m = blood::Brush(std::max(8, w), std::max(6, h), seed, solid);
+            m = gore::Slash(std::max(8, w), std::max(8, h), s_k, seed, wet, solid, drips);
         return m;
     }
 
-    // ---- The wall behind it all ----
-    inline std::unique_ptr<Canvas> s_wall;
+    // ---- The page behind it all ----
+    inline std::unique_ptr<Canvas> s_page, s_wall;   // without / with the open section's name
 
-    // art: a picture for the right-hand side (kArtW x kArtH units), or null for more blood.
-    constexpr float kArtX = 1170, kArtY = 112, kArtW = 750, kArtH = 420;
+    // The picture's place: the right of the page, all of its height.
+    constexpr float kArtX = 690, kArtW = 1230, kArtH = 1080;
+    // art: kArtW x kArtH units, or null.
     inline void PaintWall(HBITMAP art)
     {
+        s_page = std::make_unique<Canvas>(K(1920), K(1080));
         s_wall = std::make_unique<Canvas>(K(1920), K(1080));
-        Canvas& c = *s_wall;
-        if (!c.bits)
+        if (!s_page->bits)
             return;
-        for (int y = 0; y < c.h; y++)
-            for (int x = 0; x < c.w; x++)
-            {
-                const float u = float(x) / c.w, v = float(y) / c.h, n = blood::Fbm(x / (170 * s_k), y / (170 * s_k), 7);
-                const float glow = std::max(0.0f, 1 - std::hypot((u - 0.72f) * 1.3f, v - 0.35f) * 1.35f);
-                uint8_t* p = c.bits + (size_t(y) * c.w + x) * 4;
-                p[0] = p[1] = uint8_t(2 + n * 3);
-                p[2] = uint8_t(6 + n * 9 + glow * 24);
-                p[3] = 255;
-            }
-        auto splat = [&](int radius, uint32_t seed, float x, float y, float alpha) {
-            const blood::Image m = blood::Splat(std::max(4, K(float(radius))), seed);
-            c.Paint(m, K(x) - m.w / 2, K(y) - m.h / 2, alpha);
-        };
+        gore::Art picture;
         DIBSECTION d{};
         if (art && GetObjectW(art, sizeof(d), &d) && d.dsBm.bmBits && d.dsBm.bmBitsPixel == 32)
-        {
-            // Faded into the wall at its edges, unevenly.
-            const uint8_t* from = static_cast<const uint8_t*>(d.dsBm.bmBits);
-            const int w = d.dsBm.bmWidth, h = d.dsBm.bmHeight, x0 = K(kArtX), y0 = K(kArtY);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                {
-                    const float u = float(x) / w, v = float(y) / h, n = (blood::Fbm(x / (60 * s_k), y / (60 * s_k), 12) - 0.5f) * 0.5f;
-                    const float a = blood::Clamp01((u + n * 0.4f) / 0.28f) * blood::Clamp01((1 - v + n * 0.5f) / 0.34f) *
-                                    blood::Clamp01((v + n * 0.12f) / 0.17f);
-                    const uint8_t* p = from + size_t(y) * d.dsBm.bmWidthBytes + size_t(x) * 4;
-                    c.Blend(x0 + x, y0 + y, RGB(p[2], p[1], p[0]), a * a * (3 - 2 * a));
-                }
-            splat(60, 9, 1825, 290, 0.9f);
-        }
-        else
-            splat(140, 4, 1540, 320, 1);
-        splat(110, 9, 1800, 830, 0.9f);
-        splat(80, 12, 10, 1065, 0.85f);
-        splat(58, 12, 1150, 1080, 0.7f);
-        splat(50, 9, 0, 330, 0.7f);
-        static constexpr float kSpecks[][3] = { { 1190, 190, 9 }, { 1200, 500, 11 }, { 1150, 655, 9 }, { 1240, 905, 9 },
-                                                { 70, 640, 8 },   { 40, 820, 7 },    { 90, 175, 7 } };
-        for (auto& s : kSpecks)
-            splat(int(s[2]), 3, s[0], s[1], 0.8f);
-        // The title, over the foot of the picture.
-        const TornText& t = Torn(L"splatterhouse", 98);
-        const int x = K(1512) - t.width / 2, y = K(492);
-        blood::Mask light = t.ink;
-        blood::Blur(light, std::max(1, K(10)));
-        c.Paint(light, x - t.pad, y - t.ink.h / 2, RGB(255, 0, 0), 0.8f);
-        PaintTorn(c, L"splatterhouse", 98, x, y, kHot, 0.8f);
-        // The frame for the help.
-        for (int yy = K(560); yy < K(770); yy++)
-            for (int xx = K(1225); xx < K(1800); xx++)
-                c.Blend(xx, yy, RGB(8, 2, 2), 0.75f);
-        for (const auto& s : blood::Frame(1225 * s_k, 560 * s_k, 1800 * s_k, 770 * s_k, s_k, 8))
-            c.Line(s.x0, s.y0, s.x1, s.y1, s.width, RGB(190, 12, 10), s.alpha);
-        const float in = 5 * s_k;
-        const float fx[5] = { 1225 * s_k + in, 1800 * s_k - in, 1800 * s_k - in, 1225 * s_k + in, 1225 * s_k + in };
-        const float fy[5] = { 560 * s_k + in, 560 * s_k + in, 770 * s_k - in, 770 * s_k - in, 560 * s_k + in };
-        for (int i = 0; i < 4; i++)
-            c.Line(fx[i], fy[i], fx[i + 1], fy[i + 1], 1, RGB(176, 140, 136), 0.75f);
+            picture = { static_cast<const uint8_t*>(d.dsBm.bmBits), int(d.dsBm.bmWidth), int(d.dsBm.bmHeight), int(d.dsBm.bmWidthBytes), K(kArtX) };
+        s_page->Paint(gore::Page(s_page->w, s_page->h, s_k, picture, false), 0, 0);
+    }
+    inline void PaintSection(const std::wstring& name)
+    {
+        if (!s_page || !s_wall)
+            return;
+        Canvas& c = *s_wall;
+        BitBlt(c.dc, 0, 0, c.w, c.h, s_page->dc, 0, 0, SRCCOPY);
+        Text(c, Face::Heavy, 30, K(gore::kHeadX + 4), K(52), K(700), kBone, L"SPLATTERHOUSE RECOMPILED");
+        const std::wstring text = Upper(name);
+        float size = gore::kHeadSize;   // smaller for long names
+        const auto caps = Capitals(Face::Heavy);
+        while (size > 60 && Letters(text, std::max(8, K(size / (caps.second - caps.first))), Face::Heavy).width > K(800))
+            size -= 4;
+        const Wet& t = Painted(text, size, 0.62f);
+        c.Paint(t.image, K(gore::kHeadX) - t.left, K(gore::kHeadY) - t.middle);
     }
 
     // ---- Rows ----
@@ -335,8 +297,45 @@ namespace sh::ui
         return s;
     }
 
-    // Where a row's value starts and how wide it is.
-    constexpr float kRowW = 1010, kRowH = 69, kValueX = 540, kValueW = 440, kSmearW = 264;
+    // Where a row's value starts and how wide it is; how long a slider's bar is.
+    constexpr float kRowW = gore::kRowW, kRowH = gore::kRowH, kValueX = gore::kValueX, kValueW = gore::kValueW, kSmearW = gore::kBarW;
+
+    inline const blood::Image& Eyes(int h, bool on)
+    {
+        static std::map<std::pair<int, bool>, blood::Image> cache;
+        blood::Image& m = cache[{ h, on }];
+        if (!m.w)
+            m = gore::Eyes(std::max(6, h), on);
+        return m;
+    }
+    // The game's health bar, filled as far as `part`.
+    inline void PaintBar(Canvas& c, int x, int mid, float part, bool enabled)
+    {
+        const int w = K(gore::kBarW), h = std::max(8, K(gore::kBarH)), pad = K(10), top = mid - h / 2;
+        static blood::Image trough, energy, notch, marker;
+        if (!trough.w)
+        {
+            trough = gore::Trough(w, h, pad), energy = gore::Energy(w, h);
+            notch = gore::Wedge(K(6) + int(h * gore::kBarLean), h, 5);
+            marker = gore::Wedge(K(13) + int((h + K(12)) * gore::kBarLean), h + K(12), 8);
+        }
+        const float dim = enabled ? 1.0f : 0.4f;
+        c.Paint(trough, x - pad, top - pad, dim);
+        GdiFlush();
+        for (int y = 0; y < h; y++)
+        {
+            const float end = gore::BarEnd(part, float(w), float(h), (y + 0.5f) / h);
+            for (int i = 0; i < w && i < end; i++)
+            {
+                const uint8_t* p = &energy.rgba[(size_t(y) * w + i) * 4];
+                c.Blend(x + i, top + y, RGB(p[0], p[1], p[2]), p[3] / 255.0f * dim * std::min(1.0f, end - i));
+            }
+        }
+        for (int i = 1; i < 4; i++)
+            c.Paint(notch, x + int((w - h * gore::kBarLean) * i / 4) - K(3), top, 0.85f * dim);
+        const float lean = h * gore::kBarLean;
+        c.Paint(marker, x + int((w - lean) * std::clamp(part, 0.0f, 1.0f) + lean / 2) - marker.w / 2, mid - marker.h / 2, dim);
+    }
 
     inline void PaintRow(HWND hwnd, Canvas& c)
     {
@@ -350,93 +349,88 @@ namespace sh::ui
         const int mid = c.h / 2;
         const std::wstring text = TextOf(hwnd);
 
-        if (d.kind == Kind::Help || d.kind == Kind::Note)
+        if (d.kind == Kind::Help)
         {
-            const bool help = d.kind == Kind::Help;
-            RECT box{ 0, 0, c.w, c.h };
-            float size = help ? 27.0f : 22.0f;
-            const UINT flags = DT_NOPREFIX | (help ? DT_WORDBREAK : DT_SINGLELINE | DT_PATH_ELLIPSIS | DT_VCENTER);
-            HGDIOBJ old = SelectObject(c.dc, Font(size));
-            for (RECT need = box; help && size > 14 && DrawTextW(c.dc, text.c_str(), -1, &need, flags | DT_CALCRECT) > c.h; need = box)
-                SelectObject(c.dc, Font(size -= 1));
-            SetTextColor(c.dc, help ? kBone : RGB(150, 134, 132));
-            DrawTextW(c.dc, text.c_str(), -1, &box, flags);
-            SelectObject(c.dc, old);
+            // Dark on the strip of bone: one line, or two smaller ones.
+            if (Letters(text, std::max(8, K(26)), Face::Plain).width <= c.w)
+                Text(c, Face::Plain, 26, 0, mid, c.w, kInk, text, TA_LEFT, 0);
+            else
+            {
+                size_t cut = text.rfind(L' ', text.size() / 2 + 6);
+                cut = cut == std::wstring::npos ? text.size() : cut;
+                const std::wstring one = text.substr(0, cut), two = cut < text.size() ? text.substr(cut + 1) : L"";
+                const int wide = std::max(Letters(one, K(22), Face::Plain).width, Letters(two, K(22), Face::Plain).width);
+                const float size = wide > c.w ? std::max(14.0f, 22.0f * c.w / wide) : 22.0f;
+                Text(c, Face::Plain, size, 0, mid - K(12), c.w, kInk, one, TA_LEFT, 0);
+                Text(c, Face::Plain, size, 0, mid + K(13), c.w, kInk, two, TA_LEFT, 0);
+            }
+            return;
+        }
+        if (d.kind == Kind::Note)
+        {
+            Text(c, Face::Plain, 21, 0, mid, c.w, kAsh, text);
             return;
         }
         if (d.kind == Kind::Tab)
         {
+            const std::wstring name = Upper(text);
             if (d.on)
             {
-                c.Paint(Stroke(c.w, K(92), 71), 0, mid - K(46), lit ? kFresh : kDried, 0.95f);
-                PaintTorn(c, Lower(text), 58, K(48), mid, lit ? kPale : kHot, 0.7f);
+                c.Paint(Slash(c.w - K(26), c.h - K(2), 71, lit ? gore::Rgb{ 232, 16, 12 } : gore::Rgb{ 176, 9, 8 }, 1.5f, 6), 0, K(1));
+                const blood::Image& eyes = Eyes(K(30), true);
+                c.Paint(eyes, K(40), mid - K(7) - eyes.h / 2);
+                Text(c, Face::Heavy, 50, K(142), mid - K(7), c.w - K(170), kPale, name);
             }
             else
-                Plain(c, 30, K(14), mid, c.w, lit ? kBone : kRed, Lower(text), TA_LEFT, (GetDlgCtrlID(hwnd) & 1) ? 12 : -12);
+                Text(c, Face::Heavy, 42, K(62), mid - K(4), c.w - K(80), lit ? kHot : kBone, name);
             return;
         }
         if (d.kind == Kind::Foot)
         {
-            c.Paint(Stroke(c.w, K(54), 200, 1.1f), 0, mid - K(27), lit ? kHot : kDried, lit ? 0.9f : 0.92f);
-            Plain(c, 28, c.w / 2 - K(4), mid, c.w - K(40), enabled ? lit ? RGB(255, 255, 255) : kBone : theme::kDisabled, Lower(text), TA_CENTER);
+            c.Paint(Slash(c.w, c.h - K(4), 200, lit ? gore::Rgb{ 226, 14, 10 } : gore::kClot, 1.9f), 0, K(2));
+            Text(c, Face::Heavy, 28, c.w / 2 - K(4), mid, c.w - K(50), enabled ? lit ? RGB(255, 255, 255) : kBone : theme::kDisabled, Upper(text), TA_CENTER);
             return;
         }
         if (d.kind == Kind::Play)
         {
-            const blood::Mask& stroke = Stroke(c.w - K(40), c.h - K(36), 18, 1.15f);
-            if (enabled)
-            {
-                static blood::Mask glow;
-                if (!glow.w)
-                    glow = blood::Glow(stroke, K(20));
-                c.Paint(glow, 0, K(-2), RGB(255, 0, 0), lit ? 0.9f : 0.4f);
-            }
-            c.Paint(stroke, K(20), K(18), !enabled ? RGB(52, 30, 30) : lit ? RGB(236, 14, 8) : RGB(176, 8, 6));
-            const TornText& t = Torn(Lower(text), 84);
-            PaintTorn(c, Lower(text), 84, (c.w - t.width) / 2 - K(10), mid, enabled ? kPale : theme::kDisabled, 0.7f);
+            c.Paint(Slash(c.w, c.h, 18, !enabled ? gore::Rgb{ 62, 44, 42 } : lit ? gore::Rgb{ 236, 18, 12 } : gore::Rgb{ 178, 9, 8 }, 1.6f, 7), 0, 0);
+            Text(c, Face::Heavy, 74, c.w / 2 - K(12), int(c.h * 0.41f), c.w - K(60), enabled ? kPale : theme::kDisabled, Upper(text), TA_CENTER, 0.9f);
             return;
         }
 
         // An option.
-        const std::wstring name = Lower(text);
         const int valueX = K(kValueX), valueW = K(kValueW), centre = valueX + valueW / 2;
         if (lit)
-        {
-            c.Paint(Stroke(c.w, c.h - 2, 18), 0, 1, kFresh);
-            float size = 42;
-            while (size > 24 && Torn(name, size).width > valueX - K(60))
-                size -= 2;
-            PaintTorn(c, name, size, K(46), mid, kPale, 0.75f);
-        }
-        else
-            Plain(c, 31, K(52), mid, valueX - K(60), enabled ? kRed : theme::kDisabled, name, TA_LEFT, name.size() % 3 == 0 ? 7 : name.size() % 3 == 1 ? -6 : 3);
+            c.Paint(Slash(c.w, c.h, 18, { 200, 10, 8 }, 1.5f), 0, 0);
+        Text(c, Face::Heavy, lit ? 33.0f : 30.0f, K(34), mid, valueX - K(44), !enabled ? theme::kDisabled : lit ? kPale : kBone, Upper(text));
         const COLORREF ink = lit ? RGB(255, 255, 255) : kAsh;
         if (d.kind == Kind::Slider)
         {
-            const blood::Mask& smear = Stroke(K(kSmearW), K(24), 50, 1.8f);
-            const float part = 0.06f + 0.94f * float(d.value - d.lo) / float(std::max(1, d.hi - d.lo));
-            c.Paint(smear, valueX, mid - K(12), lit ? RGB(60, 0, 0) : RGB(110, 84, 82), lit ? 0.7f : 0.35f);
-            c.Paint(smear, valueX, mid - K(12), lit ? kBone : kHot, 1, int(smear.w * part));
-            Plain(c, 28, valueX + valueW - K(12), mid, K(150), ink, std::to_wstring(d.value) + d.suffix, TA_RIGHT);
+            PaintBar(c, valueX, mid, float(d.value - d.lo) / float(std::max(1, d.hi - d.lo)), enabled);
+            Text(c, Face::Heavy, 29, valueX + valueW - K(16), mid, K(130), ink, std::to_wstring(d.value) + d.suffix, TA_RIGHT);
             return;
         }
         if (d.kind == Kind::Button)
         {
-            const std::wstring& word = d.button;
-            const int w = Width(c.dc, Font(28), word) + K(66);
+            const std::wstring word = Upper(d.button);
+            const int w = Letters(word, K(28), Face::Heavy).width + K(80);
             if (!lit)
-                c.Paint(Stroke(w, K(48), 200, 1.1f), centre - w / 2 + K(4), mid - K(24), kDried, 0.92f);
-            Plain(c, 28, centre, mid, valueW, enabled ? lit ? RGB(255, 255, 255) : kBone : theme::kDisabled, word, TA_CENTER);
+                c.Paint(Slash(w, K(44), 200, gore::kClot, 1.9f), centre - w / 2 + K(4), mid - K(22));
+            Text(c, Face::Heavy, 28, centre, mid, valueW, enabled ? lit ? RGB(255, 255, 255) : kBone : theme::kDisabled, word, TA_CENTER);
             return;
         }
-        const std::wstring value = d.kind == Kind::Check ? (d.value ? L"On" : L"Off")
-                                   : d.value >= 0 && size_t(d.value) < d.items.size() ? d.items[size_t(d.value)] : L"";
-        Plain(c, 28, centre, mid, valueW - K(90), ink, value, TA_CENTER);
-        if (lit)
+        if (d.kind == Kind::Check)
         {
-            c.Arrow(float(valueX + K(20)), float(mid), 14 * s_k, -1, kBone);
-            c.Arrow(float(valueX + valueW - K(20)), float(mid), 14 * s_k, 1, kBone);
+            const blood::Image& eyes = Eyes(K(38), d.value != 0);
+            c.Paint(eyes, centre - eyes.w - K(4), mid - eyes.h / 2, enabled ? 1.0f : 0.4f);
+            Text(c, Face::Plain, 28, centre + K(14), mid, valueW, !d.value ? (lit ? kPale : RGB(140, 126, 118)) : lit ? RGB(255, 255, 255) : kAmber,
+                 d.value ? L"On" : L"Off");
         }
+        else
+            Text(c, Face::Plain, 28, centre, mid, valueW - K(110), ink, d.value >= 0 && size_t(d.value) < d.items.size() ? d.items[size_t(d.value)] : L"", TA_CENTER);
+        const COLORREF arrows = lit ? kPale : RGB(150, 22, 18);
+        c.Arrow(float(valueX + K(20)), float(mid), 14 * s_k, -1, arrows);
+        c.Arrow(float(valueX + valueW - K(26)), float(mid), 14 * s_k, 1, arrows);
     }
 
     // ---- The list that opens from a row (an owner-drawn menu) ----
@@ -470,10 +464,8 @@ namespace sh::ui
             auto& m = *reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
             if (m.CtlType != ODT_MENU || m.itemData >= s_menuItems.size())
                 return false;
-            HDC dc = GetDC(nullptr);
-            m.itemWidth = UINT(std::max(Width(dc, Font(28), s_menuItems[m.itemData].text) + K(30), K(300)));
+            m.itemWidth = UINT(std::max(Letters(s_menuItems[m.itemData].text, K(28), Face::Plain).width + K(60), K(340)));
             m.itemHeight = UINT(s_menuItems[m.itemData].id ? K(48) : K(14));
-            ReleaseDC(nullptr, dc);
             return true;
         }
         if (msg == WM_DRAWITEM)
@@ -492,8 +484,8 @@ namespace sh::ui
             else
             {
                 if (hot)
-                    c.Paint(Stroke(w, h - 2, 18, 1.2f), 0, 1, kFresh);
-                Plain(c, 28, K(22), h / 2, w - K(30), hot ? RGB(255, 255, 255) : item.current ? kHot : kAsh, item.text, TA_LEFT);
+                    c.Paint(Slash(w, h - 2, 18, { 200, 10, 8 }, 1.8f), 0, 1);
+                Text(c, Face::Plain, 28, K(28), h / 2, w - K(40), hot ? RGB(255, 255, 255) : item.current ? kAmber : kAsh, item.text);
             }
             BitBlt(d.hDC, d.rcItem.left, d.rcItem.top, w, h, c.dc, 0, 0, SRCCOPY);
             return true;
@@ -532,6 +524,23 @@ namespace sh::ui
             Clicked(h);
     }
 
+    // From the sections to the first option, and back to the open section.
+    inline void FocusOptions(HWND from)
+    {
+        HWND next = from;
+        do
+            next = GetNextDlgTabItem(GetParent(from), next, FALSE);
+        while (next && next != from && Data(next) && Data(next)->kind == Kind::Tab);
+        if (next)
+            SetFocus(next);
+    }
+    inline void FocusSections(HWND from)
+    {
+        for (HWND w = GetWindow(GetParent(from), GW_CHILD); w; w = GetWindow(w, GW_HWNDNEXT))
+            if (Data(w) && Data(w)->kind == Kind::Tab && Data(w)->on)
+                SetFocus(w);
+    }
+
     inline LRESULT CALLBACK RowProc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     {
         RowData* d = Data(h);
@@ -539,7 +548,7 @@ namespace sh::ui
             return DefWindowProcW(h, msg, wp, lp);
         const bool still = d->kind == Kind::Help || d->kind == Kind::Note;
         auto drag = [&](int x) {
-            const float w = float(K(kSmearW)), t = std::clamp((x - K(kValueX)) / w, 0.0f, 1.0f);
+            const float lean = K(gore::kBarH) * gore::kBarLean, t = std::clamp((x - K(kValueX) - lean / 2) / (K(kSmearW) - lean), 0.0f, 1.0f);
             d->value = d->lo + int(std::lround(t * float(d->hi - d->lo)));
             InvalidateRect(h, nullptr, FALSE);
         };
@@ -626,29 +635,44 @@ namespace sh::ui
             {
             case VK_LEFT:
             case VK_RIGHT:
-                if (d->kind == Kind::Tab || d->kind == Kind::Foot || d->kind == Kind::Play)
+                if (d->kind == Kind::Tab)
                 {
-                    HWND next = GetNextDlgTabItem(GetParent(h), h, wp == VK_LEFT);
-                    SetFocus(next);
-                    if (RowData* n = Data(next); d->kind == Kind::Tab && n && n->kind == Kind::Tab)
-                        Clicked(next);
+                    if (wp == VK_RIGHT)
+                        FocusOptions(h);
                 }
+                else if (d->kind == Kind::Foot || d->kind == Kind::Play)
+                    SetFocus(GetNextDlgTabItem(GetParent(h), h, wp == VK_LEFT));
                 else if (d->kind != Kind::Button)
                     Change(h, wp == VK_LEFT ? -1 : 1);
+                else if (wp == VK_LEFT)
+                    FocusSections(h);
                 return 0;
             case VK_UP:
             case VK_DOWN:
             {
-                HWND next = h;   // from the sections straight to the first option, and back to the open one
-                do
-                    next = GetNextDlgTabItem(GetParent(h), next, wp == VK_UP);
-                while (next && next != h && Data(next) && Data(next)->kind == Kind::Tab && (d->kind == Kind::Tab || !Data(next)->on));
-                if (next)
+                HWND next = GetNextDlgTabItem(GetParent(h), h, wp == VK_UP);
+                RowData* n = next ? Data(next) : nullptr;
+                if (d->kind == Kind::Tab)   // along the list, showing each section
+                {
+                    if (n && n->kind == Kind::Tab)
+                    {
+                        SetFocus(next);
+                        Clicked(next);
+                    }
+                }
+                else if (n && n->kind == Kind::Tab)   // up from the first option
+                    FocusSections(h);
+                else if (n)
                     SetFocus(next);
                 return 0;
             }
             case VK_RETURN:
-            case VK_SPACE: Press(h); return 0;
+            case VK_SPACE:
+                if (d->kind == Kind::Tab)
+                    FocusOptions(h);
+                else
+                    Press(h);
+                return 0;
             }
             break;
         // What the rows stand for.

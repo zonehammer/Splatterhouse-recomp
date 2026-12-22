@@ -322,14 +322,15 @@ namespace
 
     void AddSection(const wchar_t* name, const wchar_t* help)
     {
-        HWND tab = sh::ui::Make(s_window, sh::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, 0, 46, 10, 92, help);
+        HWND tab = sh::ui::Make(s_window, sh::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, sh::gore::kListX,
+                               sh::gore::kListY + sh::gore::kListPitch * float(s_sections.size()), sh::gore::kListW, sh::gore::kListPitch, help);
         (void)tab;
         s_sections.push_back({ name, help, {} });
     }
     HWND AddRow(sh::ui::Kind kind, int id, const wchar_t* label, const wchar_t* help)
     {
         auto& rows = s_sections.back().rows;
-        HWND h = sh::ui::Make(s_window, kind, id, label, 112, 186 + sh::ui::kRowH * float(rows.size()), sh::ui::kRowW, sh::ui::kRowH, help);
+        HWND h = sh::ui::Make(s_window, kind, id, label, sh::gore::kRowX, sh::gore::kRowY + sh::ui::kRowH * float(rows.size()), sh::ui::kRowW, sh::ui::kRowH, help);
         rows.push_back(h);
         return h;
     }
@@ -357,34 +358,18 @@ namespace
         sh::ui::Data(AddRow(sh::ui::Kind::Button, id, label, help))->button = button;
     }
 
-    // Opens a section: its options, and the row of names along the top laid out again
-    // (the open one is larger), as DrawSettings does in the game.
+    // Opens a section: its name on the stone, its options on the slab.
     void ShowSection(int pick)
     {
         using namespace sh::ui;
         s_section = std::clamp(pick, 0, int(s_sections.size()) - 1);
         s_sectionHelp = s_sections[size_t(s_section)].help;
+        PaintSection(s_sections[size_t(s_section)].name);
         SendMessageW(s_window, WM_SETREDRAW, FALSE, 0);
-        HDC dc = GetDC(s_window);
-        std::vector<int> widths;
-        int total = 0;
-        for (size_t i = 0; i < s_sections.size(); i++)
-        {
-            const std::wstring name = Lower(s_sections[i].name);
-            widths.push_back(int(i) == s_section ? Torn(name, 58).width : Width(dc, Font(30), name));
-            total += widths.back();
-        }
-        ReleaseDC(s_window, dc);
-        const float gap = float(K(1640) - total) / float(s_sections.size() - 1);
-        float x = float(K(150));
         for (size_t i = 0; i < s_sections.size(); i++)
         {
             const bool on = int(i) == s_section;
-            HWND tab = Item(kTabFirst + int(i));
-            Data(tab)->on = on;
-            const int before = on ? K(48) : K(14), after = on ? K(62) : K(14);
-            SetWindowPos(tab, nullptr, int(x) - before, K(46), widths[i] + before + after, K(92), SWP_NOZORDER | SWP_NOACTIVATE);
-            x += float(widths[i]) + gap;
+            Data(Item(kTabFirst + int(i)))->on = on;
             for (HWND row : s_sections[i].rows)
                 ShowWindow(row, on ? SW_SHOWNA : SW_HIDE);
         }
@@ -513,7 +498,7 @@ namespace
 
     void PaintBackground()
     {
-        const int w = sh::ui::K(sh::ui::kArtW), h = sh::ui::K(sh::ui::kArtH);
+        const int w = sh::ui::K(sh::ui::kArtW), h = sh::ui::K(sh::ui::kArtH);   // the right of the page, all of its height
         HBITMAP art = nullptr;
         for (const char* name : { "launcher_banner.png", "launcher_banner.jpg", "launcher_banner.jpeg" })
             if (!art && fs::exists(s_dir / name))
@@ -1612,12 +1597,12 @@ namespace
         Button(kReportBug, L"Report a bug", L"Open", L"Gathers the logs and opens the bug report page.");
         Button(kAchievements, L"Achievements", L"Show", L"What you have unlocked so far.");
 
-        sh::ui::Make(s_window, Kind::Note, kUpdateText, L"", 172, 916, 960, 36);
-        sh::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 168, 972, 300, 62,
+        sh::ui::Make(s_window, Kind::Note, kUpdateText, L"", 400, 992, 900, 30);
+        sh::ui::Make(s_window, Kind::Foot, kHandheld, L"Handheld preset", 40, 980, 300, 62,
                      L"For handheld PCs (Ryzen Z1 Extreme and similar): 720p upscaled with AMD FSR, FXAA, 40 FPS, V-Sync on, shaders built before play.");
-        sh::ui::Make(s_window, Kind::Help, kHelp, L"", 1255, 584, 516, 166);
-        sh::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1235, 818, 560, 156, L"Saves your settings and starts Splatterhouse.");
-        sh::ui::Make(s_window, Kind::Note, kStatus, L"", 172, 1040, 1300, 32);
+        sh::ui::Make(s_window, Kind::Help, kHelp, L"", sh::gore::kHelpX + sh::gore::kHelpIn, sh::gore::kHelpY, sh::gore::kHelpText, sh::gore::kHelpH);
+        sh::ui::Make(s_window, Kind::Play, kPlay, L"Play", 1440, 936, 450, 140, L"Saves your settings and starts Splatterhouse.");
+        sh::ui::Make(s_window, Kind::Note, kStatus, L"", 400, 1026, 1010, 30);
         for (int i = int(s_sections.size()); i-- > 0;)   // the sections come first for Tab and the arrow keys
             SetWindowPos(Item(kTabFirst + i), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         ShowSection(0);
@@ -1630,7 +1615,7 @@ namespace
         launcher_pad::Host pad;
         pad.window = s_window;
         pad.testText = kPadText;
-        pad.tabEnter = VK_DOWN;
+        pad.tabEnter = VK_RIGHT;
         pad.lit = [] { return sh::ui::s_lit; };
         pad.tab = [] { return Item(kTabFirst + s_section); };
         pad.section = [](int by) {

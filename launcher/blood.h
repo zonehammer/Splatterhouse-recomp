@@ -1,5 +1,5 @@
 // The blood the F1 menu and the launcher are painted with: dry brush strokes,
-// splatter, torn lettering and the scratched frame, in the manner of the game's
+// splatter and the scratched frame, in the manner of the game's
 // own menus. Everything is computed here - nothing comes from the game's files.
 // Plain C++17 with no platform code (the game's renderer bridge uses it too).
 #pragma once
@@ -127,17 +127,6 @@ namespace sh::blood
         return m;
     }
 
-    // A stroke's soft light: the same stroke, blurred, with `pad` more pixels on every side.
-    inline Mask Glow(const Mask& stroke, int pad)
-    {
-        Mask m(stroke.w + pad * 2, stroke.h + pad * 2);
-        for (int y = 0; y < stroke.h; y++)
-            for (int x = 0; x < stroke.w; x++)
-                m.At(x + pad, y + pad) = stroke.Get(x, y);
-        Blur(m, std::max(1, pad / 3));
-        return m;
-    }
-
     inline void Disc(Mask& m, float cx, float cy, float r, float stretch = 1, float angle = 0)
     {
         const float c = std::cos(angle), s = std::sin(angle), reach = r * std::max(1.0f, stretch) + 2;
@@ -216,31 +205,6 @@ namespace sh::blood
                 p[3] = uint8_t(a * 255);
             }
         return out;
-    }
-
-    // Tears lettering drawn at `size` pixels: its outline pushed about, bits bitten out.
-    // Works on a w x h part of a greyscale picture (stride in pixels).
-    template <class T>
-    void Tear(T* pixels, int stride, int w, int h, float size, uint32_t seed, float full)
-    {
-        std::vector<float> from(size_t(w) * h);
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                from[size_t(y) * w + x] = float(pixels[size_t(y) * stride + x]) / full;
-        const float cell = size * 0.20f, push = size * 0.085f;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                const float sx = x + (Fbm(x / cell, y / cell, seed, 3) - 0.5f) * 2 * push;
-                const float sy = y + (Fbm(x / cell, y / cell, seed + 50, 3) - 0.5f) * 2 * push;
-                const int x0 = int(std::floor(sx)), y0 = int(std::floor(sy));
-                const float fx = sx - x0, fy = sy - y0;
-                auto at = [&](int a, int b) { return a < 0 || b < 0 || a >= w || b >= h ? 0.0f : from[size_t(b) * w + a]; };
-                float v = (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) +
-                          (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
-                v *= Clamp01((Fbm(x / (size * 0.13f), y / (size * 0.13f), seed + 90, 4) - 0.27f) * 12);
-                pixels[size_t(y) * stride + x] = T(v * full);
-            }
     }
 
     // The scratched frame: each side drawn several times by an unsteady hand. k: scale (1 at 1080p).

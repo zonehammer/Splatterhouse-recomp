@@ -458,7 +458,7 @@ namespace sh::theme
         return true;
     }
 
-    // ---- Lettering as a greyscale picture (blood_ui.h tears it) ----
+    // ---- Lettering as a greyscale picture (for blood_ui.h) ----
     namespace detail
     {
         // White text on black in a w x h grey mask; returns the text's box.
