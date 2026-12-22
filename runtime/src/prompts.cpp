@@ -104,6 +104,15 @@ namespace
         case Symbol::Down: pad = "DPAD_DOWN"; break;
         case Symbol::Left: pad = "DPAD_LEFT"; break;
         case Symbol::Right: pad = "DPAD_RIGHT"; break;
+        case Symbol::LeftRight:   // both D-pad arrows on one icon
+        {
+            const std::string l = FirstKey("dpad_left"), r = FirstKey("dpad_right");
+            if (l.empty() || r.empty())
+                return false;
+            label.kind = sh::prompt_art::Label::Kind::Text;
+            label.text = sh::prompt_art::ShortKeyName(l) + "/" + sh::prompt_art::ShortKeyName(r);
+            return true;
+        }
         case Symbol::LStick:   // moving: the movement keys
             label.kind = sh::prompt_art::Label::Kind::Text;
             label.text = sh::prompt_art::ShortKeyName(FirstKey("move_up")) + sh::prompt_art::ShortKeyName(FirstKey("move_left")) +
@@ -478,8 +487,8 @@ namespace sh::prompts
 // Splatterhouse works the same way: its HUD and menu button icons are small
 // textures of the Scaleform movies (data\swf\globalui\xbox360\*.dds, XCTD
 // compressed on the disc, so they're recognised in memory rather than in the
-// files). Until its table below is filled, every small texture a draw reads is
-// saved once to texscan\ (set SH_PROMPT_SCAN=1 to turn that on) to find them.
+// files; KnownIcon has them all). SH_PROMPT_SCAN=1 saves every small texture a
+// draw reads once to texscan\, for checking.
 #if GAME_FR || GAME_SH
 #include "gpu/renderer.h"
 namespace
@@ -524,12 +533,26 @@ namespace
             { 0x6e01160fcc50e6a4ull, 32, 32, Symbol::Square },  // X
         };
 #else
-        // Splatterhouse (texscan\, 2026-12-11): the stick icons, a picture with a
-        // white caption. The face buttons (64x64 orbs) are told apart by colour.
+        // Splatterhouse: data\swf\globalui\xbox360\*.dds, unpacked (2026-12-22).
+        // The 64x64 face buttons are told apart by colour instead. The plain
+        // stick and D-pad pictures (stick, sticklr*, stickud*, directionallr) have
+        // no lettering and suit every device.
         static const Known kIcons[] = {
-            { 0xb824e771721bd228ull, 64, 64, Symbol::LPress },  // LS
-            { 0x19a9f3664a41d5b8ull, 64, 64, Symbol::R1 },      // RB (grey key, dark letters)
-            { 0x81ece8d79dcd7cdaull, 64, 64, Symbol::L1 },      // LB
+            { 0xb824e771721bd228ull, 64, 64, Symbol::LPress },     // ls
+            { 0x4d8eb78a57ea6cb6ull, 64, 64, Symbol::RPress },     // rs
+            { 0x81ece8d79dcd7cdaull, 64, 64, Symbol::L1 },         // lb
+            { 0x19a9f3664a41d5b8ull, 64, 64, Symbol::R1 },         // rb
+            { 0x4468207cc98fafdeull, 64, 64, Symbol::L2 },         // lt
+            { 0x98224ea0b950e0c1ull, 64, 64, Symbol::R2 },         // rt
+            { 0x3f0a5219ffa11c60ull, 64, 64, Symbol::Back },       // select
+            { 0xccc51150d18804a0ull, 64, 64, Symbol::Start },      // start
+            { 0xccd0a45b2181a815ull, 64, 64, Symbol::Up },         // dpadup
+            { 0x724012a53c01d8b8ull, 64, 64, Symbol::Down },       // dpaddown
+            { 0x01e275f2b38e237full, 64, 64, Symbol::Left },       // dpadleft
+            { 0x845bda1aecb3ca27ull, 64, 64, Symbol::Right },      // dpadright
+            { 0xe88bf4c94f751a65ull, 64, 64, Symbol::LeftRight },  // dpad_leftright
+            { 0x54d253cbba7d8011ull, 16, 16, Symbol::Cross },      // rdownbutton2 (small A)
+            { 0x654d8e29b7deea58ull, 16, 16, Symbol::Circle },     // rrightbutton2 (small B)
         };
 #endif
         for (auto& i : kIcons)
@@ -538,14 +561,29 @@ namespace
         return Symbol::None;
     }
 
-    // A new label on a lettered icon: Fracture's way, or for Splatterhouse its
-    // stick pictures' white captions and its bumpers' dark letters (bolder).
+    // A new label on a lettered icon.
     bool ShRelabel(Rgba* px, int w, int h, Symbol sym, const sh::prompt_art::Label& label)
     {
 #if GAME_SH
-        if (sym == Symbol::LPress || sym == Symbol::RPress)
-            return sh::prompt_art::RecaptionWhite(px, w, h, label);
-        return sh::prompt_art::Relabel(px, w, h, label, 1.8f, 0.45f);
+        switch (sym)
+        {
+        case Symbol::Start:
+        case Symbol::Back:
+            return sh::prompt_art::RecaptionTop(px, w, h, label);
+        case Symbol::Up:
+        case Symbol::Down:
+        case Symbol::Left:
+        case Symbol::Right:
+        case Symbol::LeftRight:
+        {
+            // The arrow keys: the picture's own arrow already says it.
+            const char* own = sym == Symbol::Up ? "^" : sym == Symbol::Down ? "v" : sym == Symbol::Left ? "<"
+                              : sym == Symbol::Right ? ">" : "</>";
+            return label.text != own && sh::prompt_art::RelabelDpad(px, w, h, label);
+        }
+        default:
+            return sh::prompt_art::RelabelSh(px, w, h, sym, label);
+        }
 #else
         (void)sym;
         return sh::prompt_art::Relabel(px, w, h, label);
@@ -562,6 +600,9 @@ namespace
         case Symbol::R2: return "R2";
         case Symbol::LPress: return "L3";
         case Symbol::RPress: return "R3";
+#if GAME_SH
+        case Symbol::Back: return "SELECT";   // Start is the same word
+#endif
         default: return nullptr;
         }
     }
@@ -733,7 +774,7 @@ namespace sh::prompts
             // New here (or the game loaded something else at this address).
             ShIcon icon;
             icon.sym = KnownIcon(hash, w, h);
-            icon.kind = ShKind::Label;
+            icon.kind = GAME_SH && icon.sym >= Symbol::Cross && icon.sym <= Symbol::Triangle ? ShKind::Face : ShKind::Label;
             if ((GAME_FR && (icon.sym == Symbol::Square || (icon.sym == Symbol::None && w == 32))) ||
                 (GAME_SH && icon.sym == Symbol::None && w == 64 && h == 64))
             {
