@@ -22,7 +22,7 @@ nothing derived from the game is ever committed.
 
 ## Status
 
-**1.1.1: playable from start to finish.** The game runs natively with:
+**1.2.0: playable from start to finish.** The game runs natively with:
 
 - **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
 - **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
@@ -36,7 +36,10 @@ nothing derived from the game is ever committed.
 
 **What's new since 1.0.0**
 
-- **Next release: the launcher and F1 menu redrawn again.** Cracked stone, wet dripping headings, bone spikes, sliders like the game's own health bar and the mask's eyes for On / Off, with the sections down the left. Both use the same layout.
+- **1.2.0: make the game your own.** The launcher's new **Customise Game** section has a [mask maker](#mask-maker) (dye, paint or put a picture on a mask) and [Rick's look](#ricks-look), which does the same for Rick himself.
+- **1.2.0: the launcher and F1 menu redrawn again.** Cracked stone, wet dripping headings, bone spikes, sliders like the game's own health bar and the mask's eyes for On / Off, with the sections down the left. Both use the same layout. A splash picture shows while the game starts.
+- **1.2.0: high frame rates.** Left/right camera turning is as fast at 60 or 120 FPS as at 30, and the game no longer runs in fast forward for a moment after a load. Your left/right camera speed is set back to Off once, because it's no longer needed to make up for this.
+- **1.2.0:** German and Italian text work. Every button icon matches your controller or keyboard. Each mask shows its own picture on the mask select screen, and masks no longer go missing from it.
 - **1.1.1: controller support is back in the launcher.** The updated launcher in 1.1.0 removed it by accident. D-pad or left stick moves, **A** selects, **B** goes back, **LB / RB** change section and **Start** plays.
 - **1.1.0: a new look.** The F1 menu and the launcher are redrawn in the style of the game's own menus: torn lettering, blood slashes and a help box for every option. Both have the same sections, and both fit a 1280x720 screen. The F1 menu can also put every option back to its default.
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
