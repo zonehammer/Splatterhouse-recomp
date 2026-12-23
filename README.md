@@ -1,45 +1,85 @@
-# Splatterhouse Recompiled
+<p align="center"><img src="docs/banner.jpg" alt="Splatterhouse Recompiled" width="100%"></p>
 
-![Splatterhouse Recompiled](docs/banner.jpg)
+<h1 align="center">Splatterhouse Recompiled</h1>
 
-A native Windows port of **Splatterhouse** (Xbox 360, 2010, BottleRocket
-Entertainment / Namco Bandai Games) made by **static recompilation**: the game's PowerPC code is
-translated to C++ and compiled for x64, then run on a small runtime that plays the part of the
-console. Graphics and audio use [Xenia](https://github.com/xenia-project/xenia)'s GPU and audio
-emulation; the recompiler is [XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
+<p align="center">A native Windows port of <b>Splatterhouse</b> (Xbox 360, 2010), built from your own disc.</p>
 
-It is built on the runtime, launcher and tools of
-[WET Recompiled](https://github.com/zonehammer/wet-recomp),
-[Conan Recompiled](https://github.com/zonehammer/conan-recomp),
-[Fight Night Champion Recompiled](https://github.com/zonehammer/fightnight-recomp),
-[Dark Sector Recompiled](https://github.com/zonehammer/darksector-recomp) and
-[Fracture Recompiled](https://github.com/zonehammer/fracture-recomp), and it uses the
-research of the Splatterhouse ports that came before it (see [Credits](#credits)).
+<p align="center">
+  <a href="https://github.com/zonehammer/splatterhouse-recomp/releases/latest"><img src="https://img.shields.io/github/v/release/zonehammer/splatterhouse-recomp?label=release&color=b01010" alt="Latest release"></a>
+  <a href="https://github.com/zonehammer/splatterhouse-recomp/actions/workflows/windows.yml"><img src="https://img.shields.io/github/actions/workflow/status/zonehammer/splatterhouse-recomp/windows.yml?branch=main&label=build" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-3a3a3a" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-d8c8a0" alt="MIT licence"></a>
+</p>
 
-**This repository contains no game data.** You need your own copy of Splatterhouse (title ID
-`4E4D07F0`). The build extracts your disc and generates the C++ on your machine;
-nothing derived from the game is ever committed.
+<p align="center">
+  <a href="https://github.com/zonehammer/splatterhouse-recomp/releases/latest"><b>Download</b></a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#what-the-port-adds">What it adds</a> ·
+  <a href="#installing-windows-1011-64-bit">Installing</a> ·
+  <a href="https://github.com/zonehammer/splatterhouse-recomp/issues">Report a problem</a>
+</p>
 
-## Status
+> [!IMPORTANT]
+> **This repository contains no game data.** You need your own copy of Splatterhouse for Xbox 360
+> (title ID `4E4D07F0`). Setup extracts your disc and builds the game on your PC.
 
-**1.2.0: playable from start to finish.** The game runs natively with:
+**Playable from start to finish**, at up to 360 FPS, in widescreen or ultrawide, with a controller or
+keyboard and mouse. And you can repaint Rick and his masks.
 
-- **Frame rate unlock**: 30 up to 360 FPS or uncapped (menus and Bink videos stay at the game's 30).
-- **Widescreen and ultrawide**: the game renders at your display's shape (21:9, 32:9) without
-  stretching; the HUD stays 16:9.
-- **Field of view** slider, 50-250% of the game's own (launcher and F1).
-- **Keyboard and mouse**, rebindable in the launcher (mouse: left = light attack,
-  right = heavy attack, middle = grab).
-- **Button prompts that match your controller**: Xbox or PlayStation icons,
-  picked automatically from your controller or set in the launcher.
-- Saves in `game\hdd`, with backups, and an in-game settings overlay on **F1**.
+## Screenshots
 
-**What's new since 1.0.0**
+<p align="center"><img src="docs/screenshots/berserker.jpg" alt="Rick in his Berserker form, surrounded by monsters in the mansion" width="100%"></p>
 
-- **1.2.0: make the game your own.** The launcher's new **Customise Game** section has a [mask maker](#mask-maker) (dye, paint or put a picture on a mask) and [Rick's look](#ricks-look), which does the same for Rick himself.
-- **1.2.0: the launcher and F1 menu redrawn again.** Cracked stone, wet dripping headings, bone spikes, sliders like the game's own health bar and the mask's eyes for On / Off, with the sections down the left. Both use the same layout. A splash picture shows while the game starts.
-- **1.2.0: high frame rates.** Left/right camera turning is as fast at 60 or 120 FPS as at 30, and the game no longer runs in fast forward for a moment after a load. Your left/right camera speed is set back to Off once, because it's no longer needed to make up for this.
-- **1.2.0:** German and Italian text work. Every button icon matches your controller or keyboard. Each mask shows its own picture on the mask select screen, and masks no longer go missing from it.
+**Customise Game: make Rick and his masks your own**
+
+| Rick's look | Mask maker |
+|:---:|:---:|
+| <img src="docs/screenshots/ricks-look.jpg" alt="Rick's look: Rick with recoloured skin and purple jeans"> | <img src="docs/screenshots/mask-maker.jpg" alt="Mask maker: a hockey mask painted with stripes and stars"> |
+
+<p align="center"><img src="docs/screenshots/mask-ideas.jpg" alt="Two masks, each in its original colours, red, green, hand painted, and blue with stickers" width="90%"><br><sub>Two of the game's masks, dyed, painted and with pictures added (previews made outside the game).</sub></p>
+
+**Launcher**
+
+| General | Graphics |
+|:---:|:---:|
+| <img src="docs/screenshots/launcher-general.jpg" alt="Launcher, General page"> | <img src="docs/screenshots/launcher-graphics.jpg" alt="Launcher, Graphics page"> |
+
+**Button prompts that match what you play with**
+
+<p align="center"><img src="docs/screenshots/button-prompts.png" alt="The game's button icons for Xbox, PlayStation, and keyboard and mouse" width="80%"></p>
+
+## What the port adds
+
+| | |
+|---|---|
+| **Frame rate** | 30 up to 360 FPS, or uncapped (the original runs at 30), at the right game speed. Menus and videos stay at 30 |
+| **Resolution** | 720p, 1440p or 4K |
+| **Widescreen and ultrawide** | Fills 21:9 and 32:9 screens without stretching; the HUD stays 16:9 |
+| **Field of view** | 50 to 250% of the game's own |
+| **Rick's look** | Recolour Rick's skin, jeans and shoes, paint on him, or give him a tattoo from a picture |
+| **Mask maker** | Dye a mask, paint on it in 3D or put your own picture on it, then pick it in the game |
+| **DLC and the PS3 mask** | Add your own survival arenas and extra masks, and the PS3 version's exclusive mask from your own disc |
+| **Picture** | FXAA and SMAA, AMD FSR and CAS, NVIDIA NIS, 16x texture filtering, brightness, contrast, gamma and colour |
+| **Screen filters** | Gritty grain, Horror, Comic, Old film and CRT, with a strength slider |
+| **Controls** | Controllers, or keyboard and mouse with your own key bindings |
+| **Button prompts** | Xbox, PlayStation or keyboard / mouse, picked automatically or by you |
+| **Handhelds** | A one-press preset for ROG Ally-class handhelds: 720p with FSR and a smooth 40 FPS |
+| **Launcher and F1 menu** | In the game's own style; both work with a controller (Back + Start opens the F1 menu) |
+| **Cheats** | God mode, off by default |
+| **Saves** | Backed up when you start the game; import them from Xenia or another PC |
+| **Achievements** | Pop-ups in the game and a list in the launcher |
+| **Languages** | English, German, French, Spanish and Italian menus and subtitles |
+
+## What's new in 1.2.0
+
+- **Make the game your own.** The launcher's new **Customise Game** section has a [mask maker](#mask-maker) (dye, paint or put a picture on a mask) and [Rick's look](#ricks-look), which does the same for Rick himself.
+- **The launcher and F1 menu redrawn again.** Cracked stone, wet dripping headings, bone spikes, sliders like the game's own health bar and the mask's eyes for On / Off, with the sections down the left. Both use the same layout. A splash picture shows while the game starts.
+- **High frame rates.** Left/right camera turning is as fast at 60 or 120 FPS as at 30, and the game no longer runs in fast forward for a moment after a load. Your left/right camera speed is set back to Off once, because it's no longer needed to make up for this.
+- German and Italian text work. Every button icon matches your controller or keyboard. Each mask shows its own picture on the mask select screen, and masks no longer go missing from it.
+
+<details>
+<summary><b>Earlier updates, since 1.0.0</b></summary>
+
 - **1.1.1: controller support is back in the launcher.** The updated launcher in 1.1.0 removed it by accident. D-pad or left stick moves, **A** selects, **B** goes back, **LB / RB** change section and **Start** plays.
 - **1.1.0: a new look.** The F1 menu and the launcher are redrawn in the style of the game's own menus: torn lettering, blood slashes and a help box for every option. Both have the same sections, and both fit a 1280x720 screen. The F1 menu can also put every option back to its default.
 - **Screen filters** (off by default): Gritty grain, Horror, Comic, Old film, CRT, with a strength slider.
@@ -56,7 +96,10 @@ nothing derived from the game is ever committed.
 - **1.0.8:** **God mode** cheat (launcher and F1 > Cheats), and the F1 menu works with a controller (hold Back + Start).
 - **1.0.6: DLC and the PS3 mask.** The launcher's **Add DLC...** installs your own DLC (survival arenas and extra masks) and the PS3 version's exclusive mask from your own PS3 disc image - see [DLC and the PS3 mask](#dlc-and-the-ps3-mask).
 
-## Features
+</details>
+
+<details>
+<summary><b>Every option, section by section</b></summary>
 
 Every option is in the launcher (before you play) and in the in-game settings overlay (**F1**, or hold
 **Back + Start** on a controller), and both write the same `splatterhouse.ini`.
@@ -103,6 +146,8 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
 stick move through the sections; right or A goes into the open one. There left / right change an option,
 A selects and B goes back, then closes the menu. LB / RB change section from anywhere.
+
+</details>
 
 Problems: use **Help > Report a bug** in the launcher, or attach the newest
 `build\runtime\logs\run-NNNN_*` folder to an issue.
@@ -194,6 +239,9 @@ back. The game's files aren't changed, and it costs no frame rate. Pre-recorded 
 
 ## How it works
 
+The game is made native by **static recompilation**: its PowerPC code is translated to C++ and compiled
+for x64, then run on a small runtime that plays the part of the console.
+
 1. `tools/prepare_game.py` extracts the disc into `game/extracted/`.
 2. A patched XenonRecomp translates `default.xex` into C++ files in `generated/ppc/`,
    guided by `config/Splatterhouse_config.toml` and `config/Splatterhouse_switch_tables.toml`.
@@ -229,10 +277,18 @@ back. The game's files aren't changed, and it costs no frame rate. Pre-recorded 
 - [SDL2](https://www.libsdl.org/), [Dear ImGui](https://github.com/ocornut/imgui),
   [FFmpeg](https://ffmpeg.org/), [NVIDIA Image Scaling](https://github.com/NVIDIAGameWorks/NVIDIAImageScaling).
 
+It is built on the runtime, launcher and tools of
+[WET Recompiled](https://github.com/zonehammer/wet-recomp),
+[Conan Recompiled](https://github.com/zonehammer/conan-recomp),
+[Fight Night Champion Recompiled](https://github.com/zonehammer/fightnight-recomp),
+[Dark Sector Recompiled](https://github.com/zonehammer/darksector-recomp) and
+[Fracture Recompiled](https://github.com/zonehammer/fracture-recomp).
+
 ## Legal
 
 Splatterhouse Recompiled's own code is released under the [MIT licence](LICENSE); the third-party
-projects keep their own licences. This project contains no game code or assets and is
+projects keep their own licences. This project contains no game code or game files (the
+screenshots show the game and launcher running) and is
 intended for people who own a legitimate copy of Splatterhouse. It is not affiliated
 with or endorsed by Bandai Namco Entertainment or BottleRocket Entertainment. Splatterhouse
 is a trademark of Bandai Namco Entertainment.
