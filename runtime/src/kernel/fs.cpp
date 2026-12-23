@@ -46,6 +46,10 @@ namespace sh::maskmenu
 {
     std::filesystem::path Substitute(const std::filesystem::path& host, const std::filesystem::path& hddDir);
 }
+namespace sh::ricklook
+{
+    std::filesystem::path Substitute(const std::filesystem::path& host, const std::filesystem::path& hddDir);
+}
 #endif
 
 namespace
@@ -184,6 +188,7 @@ namespace
 #if GAME_SH
         if (!best->writable)
             host = maskmenu::Substitute(host, s_hddDir);   // the mask screen, corrected (sh_maskmenu.cpp)
+        host = ricklook::Substitute(host, s_hddDir);   // Rick as the player painted him, DLC heads too (sh_rick.cpp)
 #endif
         return { host, best, true };
     }

@@ -125,7 +125,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kMaskMaker, kHelp, kTabFirst,   // the sections, in order
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kMaskMaker, kRickLook, kHelp, kTabFirst,   // the sections, in order
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -325,8 +325,9 @@ namespace
 
     void AddSection(const wchar_t* name, const wchar_t* help)
     {
+        constexpr float kPitch = 72;   // closer than F1's (gore::kListPitch): there are two more here
         HWND tab = sh::ui::Make(s_window, sh::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, sh::gore::kListX,
-                               sh::gore::kListY + sh::gore::kListPitch * float(s_sections.size()), sh::gore::kListW, sh::gore::kListPitch, help);
+                               sh::gore::kListY + kPitch * float(s_sections.size()), sh::gore::kListW, kPitch, help);
         (void)tab;
         s_sections.push_back({ name, help, {} });
     }
@@ -968,12 +969,12 @@ namespace
         MessageBoxW(s_window, text.c_str(), L"Splatterhouse Launcher - DLC", added.empty() ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
-    void OpenMaskMaker()
+    void OpenMaskMaker(bool rick)
     {
-        sh::maskmaker::Open(s_window, DlcFolder(), s_gameDir, s_hddDir / L"masks", [] {
+        sh::maskmaker::Open(s_window, DlcFolder(), s_gameDir, s_hddDir, rick, [rick] {
             ShowSection(s_section);
             InvalidateRect(s_window, nullptr, TRUE);
-            SetFocus(Item(kMaskMaker));
+            SetFocus(Item(rick ? kRickLook : kMaskMaker));
         });
     }
 
@@ -1524,8 +1525,11 @@ namespace
               L"Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept.");
         Button(kSaves, L"Saves", L"Manage", L"Open the saves folder, back your saves up, or import them from a backup, Xenia or another PC.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own DLC (survival arenas and extra masks), or the PS3 version's mask from your own PS3 disc image.");
-        Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
         Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
+
+        AddSection(L"Customise Game", L"Make Rick and his masks your own.");
+        Button(kRickLook, L"Rick's look", L"Open", L"Change Rick himself: the colour of his skin, jeans and shoes, or paint on him.");
+        Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
 
         AddSection(L"Display", L"Window, resolution, field of view and camera.");
         FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
@@ -1693,7 +1697,8 @@ namespace
                             L"Handheld preset", MB_OK | MB_ICONINFORMATION);
                 return 0;
             case kAddDlc: AddDlc(); return 0;
-            case kMaskMaker: OpenMaskMaker(); return 0;
+            case kMaskMaker: OpenMaskMaker(false); return 0;
+            case kRickLook: OpenMaskMaker(true); return 0;
             case kSaves:
                 switch (ButtonMenu(kSaves, { { kMenuOpenSaves, L"Open the saves folder" },
                                              { 0, nullptr },

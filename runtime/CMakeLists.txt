@@ -74,8 +74,8 @@ endif()
 # XenonUtils headers come via the XenonUtils link (after ShPPC, so the generated
 # ppc_context.h wins over the template of the same name).
 target_include_directories(SplatterhouseRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XR_DIR}/thirdparty/TinySHA1 ${SH_VERSION_INCLUDE})
-# The mask screen's movie is packed (launcher/maskfile.h): the headers of XenonUtils' LZX.
-set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/sh_maskmenu.cpp PROPERTIES
+# The mask screen's movie and Rick's models are packed (launcher/maskfile.h): the headers of XenonUtils' LZX.
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/sh_maskmenu.cpp ${CMAKE_CURRENT_SOURCE_DIR}/src/sh_rick.cpp PROPERTIES
                             INCLUDE_DIRECTORIES ${XR_DIR}/thirdparty/libmspack/libmspack)
 target_link_libraries(SplatterhouseRecomp PRIVATE ShPPC ShRenderer XenonUtils Threads::Threads)
 if(SH_HAVE_SDL)
