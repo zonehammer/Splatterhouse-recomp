@@ -93,12 +93,13 @@ namespace sh::game
     // Once per presented frame (kernel/gpu.cpp). The step follows the real frame
     // rate, but only as one of a few fixed values (the target, then 120/90/60/45/30
     // below it), and it changes only after the rate has sat near a new one for a
-    // second. Writing a slightly different step every frame (PR 15) stopped the
-    // enemies' red splatterkill glow; a steady 1/fps step keeps it.
+    // second (a tenth of one when the game would otherwise run in fast forward).
+    // Writing a slightly different step every frame (PR 15) stopped the enemies'
+    // red splatterkill glow; a steady 1/fps step keeps it.
     void OnFramePresented()
     {
         using clock = std::chrono::steady_clock;
-        static clock::time_point windowStart;
+        static clock::time_point windowStart, last;
         static uint32_t windowFrames = 0, pending = 0, pendingCount = 0;
         static const bool fixedStep = std::getenv("SH_FPS_FIXED_STEP") != nullptr;
         clock::time_point now = clock::now();
@@ -114,7 +115,10 @@ namespace sh::game
             windowStart = clock::time_point();
             return;
         }
-        if (windowStart == clock::time_point())
+        // A frame over 100 ms is a load or a hitch, not a frame rate: start again.
+        bool stall = std::chrono::duration<double>(now - last).count() > 0.1;
+        last = now;
+        if (windowStart == clock::time_point() || stall)
         {
             windowStart = now;
             windowFrames = 0;
@@ -122,7 +126,12 @@ namespace sh::game
         }
         windowFrames++;
         double span = std::chrono::duration<double>(now - windowStart).count();
-        if (span < 0.5)
+        uint32_t current = s_realStep > 0.0f ? uint32_t(1.0f / s_realStep + 0.5f) : uint32_t(fps);
+        // Frames coming much faster than the step (play has just started after a
+        // 30 FPS loading video) run the game in fast forward: don't wait for the full
+        // second then, a tenth of one is enough.
+        bool tooFast = span >= 0.1 && windowFrames / span > current * 1.6;
+        if (span < 0.5 && !tooFast)
             return;
         double measured = windowFrames / span;
         windowStart = now;
@@ -138,7 +147,6 @@ namespace sh::game
                 best = r;
                 bestDiff = std::abs(measured - double(r));
             }
-        uint32_t current = s_realStep > 0.0f ? uint32_t(1.0f / s_realStep + 0.5f) : uint32_t(fps);
         if (best == current)
         {
             pendingCount = 0;
@@ -149,7 +157,7 @@ namespace sh::game
             pending = best;
             pendingCount = 0;
         }
-        if (++pendingCount < 2)   // two half-second windows in a row
+        if (++pendingCount < 2 && !tooFast)   // two half-second windows in a row
             return;
         pendingCount = 0;
         s_realStep = best == uint32_t(fps) ? 0.0f : 1.0f / float(best);
