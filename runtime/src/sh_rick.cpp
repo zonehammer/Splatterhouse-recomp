@@ -44,8 +44,8 @@ namespace
         const auto size = fs::file_size(file, ec);
         if (ec)
             return {};
-        const auto time = fs::last_write_time(file, ec).time_since_epoch().count();
-        return std::to_string(size) + "." + std::to_string(time);
+        const auto time = fs::last_write_time(file, ec).time_since_epoch().count();   // 128 bits wide in some libraries
+        return std::to_string(size) + "." + std::to_string(static_cast<long long>(time));
     }
 }
 
