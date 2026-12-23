@@ -85,3 +85,18 @@ models). Saves go to the DLC folder as `CUSTOMMASKnn` packs; what is needed to c
 - The game's mask screen (`runtime/src/sh_maskmenu.cpp`): its movie gets corrected on the way in, and its list of the disc's
   own mask gets the end it lacked (DLC sometimes missing until the screen was opened again).
 - The game stops opening DLC at 15 entries (its own mask, then each `TexturePack` and `Level` of every pack, by folder name).
+
+## Rick's look
+
+The mask maker's page with `rick` on (`launcher/maskmaker.h`): it paints Rick's own model, several textures at once
+(`mask::Sheet` in maskpaint.h). `launcher/rickfile.h` has his textures, where skin is on them, the paint file and the
+repainting; `runtime/src/sh_rick.cpp` uses it when the game opens one of his models.
+
+- The launcher saves only the paint and colours, `<hdd>\rick\rick.paint`. The game makes copies of rick.nif,
+  weapon_rick_arm_left.nif, rick_gorebody.nif and every dlc_heads\*.nif (the neck) in `<hdd>\rick\game`, made anew when
+  the paint or the file changes. Log: "Rick's look: made ...". Not in it: mirrorrick.nif (the evil Rick).
+- Textures are known by name (rick_body_base ..), the same in all files but sometimes another size. Copies keep the
+  tiled layout: only DXT1 blocks that differ are written, in every mip. Tiled mips are each padded to 32 x 32 blocks;
+  those of 16 pixels and less share one tile (`Rick::Levels`). The file's own mip offsets are the unpadded ones.
+- Vertices of 80 bytes have a second place in a picture before the position; the first is the colours'.
+- rick_armr.nif has another layout under the same texture name; the game never opened it in any log.
