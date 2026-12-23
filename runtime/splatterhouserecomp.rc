@@ -1,6 +1,9 @@
 // SplatterhouseRecomp.exe's icon; Xenia's window class loads MAINICON.
 MAINICON ICON "../launcher/game.ico"
 
+// The picture shown as the game starts (gpu/xenia_bridge.cpp, DrawSplash).
+SPLASH RCDATA "../launcher/splash.jpg"
+
 // Version info (Properties > Details).
 #define SH_VI_DESCRIPTION "Splatterhouse Recompiled"
 #define SH_VI_FILENAME    "SplatterhouseRecomp.exe"

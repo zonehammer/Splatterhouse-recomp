@@ -69,7 +69,7 @@ if(WIN32)
     # The game's icon (launcher/game.ico): the exe and its window (Xenia loads MAINICON).
     target_sources(SplatterhouseRecomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/splatterhouserecomp.rc)
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/splatterhouserecomp.rc PROPERTIES
-                                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/launcher/game.ico;${CMAKE_SOURCE_DIR}/launcher/versioninfo.rc")
+                                OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/launcher/game.ico;${CMAKE_SOURCE_DIR}/launcher/splash.jpg;${CMAKE_SOURCE_DIR}/launcher/versioninfo.rc")
 endif()
 # XenonUtils headers come via the XenonUtils link (after ShPPC, so the generated
 # ppc_context.h wins over the template of the same name).
