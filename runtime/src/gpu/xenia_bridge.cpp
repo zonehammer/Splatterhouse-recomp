@@ -34,6 +34,7 @@ namespace sh
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG   // the splash picture
 #define STBI_NO_STDIO
 #include "stb_image.h"
 #define STB_IMAGE_WRITE_STATIC
@@ -659,6 +660,69 @@ namespace
         return s_popupActive || (sh::options::AchievementPopups() && sh::achievements::HasPopup());
     }
 
+    // The splash picture as the game starts (launcher/splash.jpg, inside the exe): held,
+    // then faded out over whatever the game is showing by then. Drawn over the game,
+    // which loads underneath as usual, so starting takes no longer. UI thread only.
+    constexpr double kSplashHold = 3.3, kSplashFade = 1.2;   // seconds
+    bool s_splashDone = false;
+    std::unique_ptr<xe::ui::ImmediateTexture> s_splash;
+    std::chrono::steady_clock::time_point s_splashStart;
+
+    void LoadSplash()
+    {
+        HRSRC found = FindResourceW(nullptr, L"SPLASH", MAKEINTRESOURCEW(10));   // RT_RCDATA
+        HGLOBAL loaded = found ? LoadResource(nullptr, found) : nullptr;
+        const void* data = loaded ? LockResource(loaded) : nullptr;
+        int w = 0, h = 0, n = 0;
+        if (stbi_uc* rgba = data ? stbi_load_from_memory(static_cast<const stbi_uc*>(data), int(SizeofResource(nullptr, found)),
+                                                         &w, &h, &n, 4)
+                                 : nullptr)
+        {
+            s_splash = s_immediateDrawer->CreateTexture(uint32_t(w), uint32_t(h), xe::ui::ImmediateTextureFilter::kLinear,
+                                                        false, rgba);
+            stbi_image_free(rgba);
+        }
+        s_splashStart = std::chrono::steady_clock::now();
+        sh::renderer_host::Log(s_splash ? "Splash: shown" : "Splash: no picture");
+    }
+
+    void DrawSplash(const ImGuiIO& io)
+    {
+        if (s_splashDone)
+            return;
+        if (!s_splash)
+            LoadSplash();
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_splashStart).count();
+        // Opening the F1 menu puts it away at once.
+        if (!s_splash || s_overlayOpen || t >= kSplashHold + kSplashFade)
+        {
+            s_splashDone = true;
+            s_splash.reset();
+            sh::renderer_host::Log("Splash: finished");
+            return;
+        }
+        const float alpha = float(std::clamp(1.0 - (t - kSplashHold) / kSplashFade, 0.0, 1.0));
+        // The whole picture, as large as fits, with black around it on other screen shapes.
+        const ImVec2 size = io.DisplaySize;
+        const float fit = std::min(size.x / float(s_splash->width), size.y / float(s_splash->height));
+        const float x0 = std::floor((size.x - s_splash->width * fit) / 2), y0 = std::floor((size.y - s_splash->height * fit) / 2);
+        const float x1 = size.x - x0, y1 = size.y - y0;
+        const ImU32 black = ImGui::GetColorU32(ImVec4(0, 0, 0, alpha));
+        ImDrawList* dl = ImGui::GetForegroundDrawList();
+        if (y0 > 0)
+        {
+            dl->AddRectFilled(ImVec2(0, 0), ImVec2(size.x, y0), black);
+            dl->AddRectFilled(ImVec2(0, y1), size, black);
+        }
+        if (x0 > 0)
+        {
+            dl->AddRectFilled(ImVec2(0, y0), ImVec2(x0, y1), black);
+            dl->AddRectFilled(ImVec2(x1, y0), ImVec2(size.x, y1), black);
+        }
+        dl->AddImage(reinterpret_cast<ImTextureID>(s_splash.get()), ImVec2(x0, y0), ImVec2(x1, y1), ImVec2(0, 0), ImVec2(1, 1),
+                     ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)));
+    }
+
     // Post-processing from the options (UI thread).
     void ApplyPostProcessing()
     {
@@ -732,7 +796,9 @@ namespace
                 DrawPhoto(io, scale);
             }
 
-            if (!s_overlayOpen && !sh::options::ShowFps() && !PopupPending() && s_quitHold < 0 &&
+            DrawSplash(io);
+
+            if (s_splashDone && !s_overlayOpen && !sh::options::ShowFps() && !PopupPending() && s_quitHold < 0 &&
                 !sh::photo::Active() && sh::photo::Toast().empty())
                 Close();
         }
@@ -2554,7 +2620,7 @@ namespace
     {
         if (!s_imgui)
             return;
-        if (!s_overlay && (s_overlayOpen || sh::options::ShowFps() || PopupPending() || s_quitHold >= 0 ||
+        if (!s_overlay && (!s_splashDone || s_overlayOpen || sh::options::ShowFps() || PopupPending() || s_quitHold >= 0 ||
                            sh::photo::Active() || !sh::photo::Toast().empty()))
             s_overlay = new OverlayDialog(s_imgui.get());
     }
