@@ -41,6 +41,12 @@ namespace sh::prompts
 {
     std::filesystem::path SubstituteTexture(const std::filesystem::path& host, const std::filesystem::path& hddDir);
 }
+#if GAME_SH
+namespace sh::maskmenu
+{
+    std::filesystem::path Substitute(const std::filesystem::path& host, const std::filesystem::path& hddDir);
+}
+#endif
 
 namespace
 {
@@ -175,6 +181,10 @@ namespace
         fs::path host = best->root;
         for (const auto& comp : comps)
             host = MatchComponent(host, comp);
+#if GAME_SH
+        if (!best->writable)
+            host = maskmenu::Substitute(host, s_hddDir);   // the mask screen, corrected (sh_maskmenu.cpp)
+#endif
         return { host, best, true };
     }
 

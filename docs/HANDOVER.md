@@ -82,3 +82,6 @@ models). Saves go to the DLC folder as `CUSTOMMASKnn` packs; what is needed to c
   Xenos-tiled in `NiPersistentSrcTextureRendererData`. Repainted ones are always written as `NiPixelData`.
 - The disc's packed files (0FF512ED): at 12, block count << 6 (24 bits); from 16, 20 bits for each block's unpacked size;
   header rounded up to 4 bytes. Each 32 KB of the file is its own LZX stream (17-bit window) of [u16 size][data] chunks.
+- The game's mask screen (`runtime/src/sh_maskmenu.cpp`): its movie gets corrected on the way in, and its list of the disc's
+  own mask gets the end it lacked (DLC sometimes missing until the screen was opened again).
+- The game stops opening DLC at 15 entries (its own mask, then each `TexturePack` and `Level` of every pack, by folder name).
