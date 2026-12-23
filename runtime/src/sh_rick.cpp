@@ -1,4 +1,4 @@
-// Splatterhouse: Rick as the player painted him in the launcher (General > Rick's look).
+// Splatterhouse: Rick as the player painted him in the launcher (Customise Game > Rick's look).
 //
 // The launcher keeps the paint in <hdd>\rick\rick.paint. When the game opens one of Rick's
 // models (himself, his torn off arm, the pieces he bursts into, or the head that comes with

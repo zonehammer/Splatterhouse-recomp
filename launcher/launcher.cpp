@@ -325,8 +325,9 @@ namespace
 
     void AddSection(const wchar_t* name, const wchar_t* help)
     {
+        constexpr float kPitch = 72;   // closer than F1's (gore::kListPitch): there are two more here
         HWND tab = sh::ui::Make(s_window, sh::ui::Kind::Tab, kTabFirst + int(s_sections.size()), name, sh::gore::kListX,
-                               sh::gore::kListY + sh::gore::kListPitch * float(s_sections.size()), sh::gore::kListW, sh::gore::kListPitch, help);
+                               sh::gore::kListY + kPitch * float(s_sections.size()), sh::gore::kListW, kPitch, help);
         (void)tab;
         s_sections.push_back({ name, help, {} });
     }
@@ -1524,8 +1525,11 @@ namespace
               L"Each start copies the saves and achievements to game\\hdd\\save-backups; the last 10 are kept.");
         Button(kSaves, L"Saves", L"Manage", L"Open the saves folder, back your saves up, or import them from a backup, Xenia or another PC.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own DLC (survival arenas and extra masks), or the PS3 version's mask from your own PS3 disc image.");
-        Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
+        Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
+
+        AddSection(L"Customise Game", L"Make Rick and his masks your own.");
         Button(kRickLook, L"Rick's look", L"Open", L"Change Rick himself: the colour of his skin, jeans and shoes, or paint on him.");
+        Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
 
         AddSection(L"Display", L"Window, resolution, field of view and camera.");
         FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
@@ -1592,7 +1596,6 @@ namespace
         Check(kShaderPreload, L"Build shaders first", ini.Get("shader_preload", 0) != 0, L"Builds all cached shaders before the game starts. Slower to start, smoother to play.");
         // The same setting as F1 > Performance > Fast memory tracking.
         Check(kAdaptiveWatch, L"Fast memory tracking", ini.Get("adaptive_watch", 1) != 0, L"Turn off if textures or models glitch.");
-        Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
 
         AddSection(L"Controls", L"Controller, mouse and keyboard.");
         Check(kVibration, L"Vibration", ini.Get("vibration", 1) != 0, L"Controller rumble.");

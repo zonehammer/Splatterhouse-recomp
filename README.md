@@ -58,7 +58,8 @@ nothing derived from the game is ever committed.
 Every option is in the launcher (before you play) and in the in-game settings overlay (**F1**, or hold
 **Back + Start** on a controller), and both write the same `splatterhouse.ini`.
 
-The sections are General, Display, Graphics, Performance, Controls and Cheats, in both.
+The sections are General, Display, Graphics, Performance, Controls and Cheats, in both. The launcher also has
+**Customise Game**: Rick's look and the mask maker.
 
 **Display**
 - **Frame rate**: 30 (original), 40 (handheld), 60, 120, 144, 165, 240, 360 or your monitor's rate. Menus and Bink videos stay at 30.
@@ -93,7 +94,7 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 **Other**
 - **Shader cache**, **Don't wait for new shaders** and **Build all cached shaders before starting**.
 - **Achievement pop-ups** and **Back up saves at start**.
-- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **DLC**: your own DLC and the PS3 mask; **Mask maker**: make masks of your own; **Rick's look**: change Rick himself (launcher). **Performance > Clean up**: free up disk space, clear the shader cache.
+- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **DLC**: your own DLC and the PS3 mask (launcher).
 - Launcher: **Updates**, **Report a bug**, **Controller test** and **Achievements**.
 
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
@@ -150,7 +151,7 @@ select screen.
 
 ### Mask maker
 
-The launcher's **General > Mask maker** makes masks of your own for Rick, before you play:
+The launcher's **Customise Game > Mask maker** makes masks of your own for Rick, before you play:
 
 - Start from a mask you have: the one on the Xbox 360 disc, your DLC masks, or the PS3 one.
 - Dye it, make it darker or lighter, paint on it in 3D (drag beside the mask or with the right button to
@@ -163,7 +164,7 @@ own copy only: don't share the files.
 
 ### Rick's look
 
-**General > Rick's look** does the same for Rick himself: colour his skin, jeans and shoes (black, green, any
+**Customise Game > Rick's look** does the same for Rick himself: colour his skin, jeans and shoes (black, green, any
 colour you like), paint on him, or put a picture on him as a tattoo. **Save**, then start the game. It goes on
 his torn off arm, his wounds, his Berserker form and the neck under every mask too. **Original Rick** puts him
 back. The game's files aren't changed, and it costs no frame rate. Pre-recorded movies stay as they are.

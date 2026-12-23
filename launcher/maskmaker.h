@@ -1,9 +1,9 @@
-// The mask maker: a page of the launcher (General > Mask maker) where players paint masks of
+// The mask maker: a page of the launcher (Customise Game > Mask maker) where players paint masks of
 // their own. It starts from a mask they have (the disc's, their DLC, the PS3 one), shows it in
 // 3D, and saves it as a mask pack of its own (CUSTOMMASK01 ..), beside the DLC masks: the game
 // lists it on its mask screen, and the mask it was made from stays as it is.
 //
-// The same page paints Rick himself (General > Rick's look): his skin, jeans and shoes, saved in
+// The same page paints Rick himself (Customise Game > Rick's look): his skin, jeans and shoes, saved in
 // <hdd>\rick (rickfile.h), which the game puts on him when it starts.
 //
 // maskfile.h reads and writes the models, maskpaint.h paints and draws them. What is needed to
