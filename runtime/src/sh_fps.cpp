@@ -88,6 +88,8 @@ namespace sh::game
     }
 }
 
+namespace sh { bool MoviePlaying(); }   // kernel/fs.cpp: a movie file is open
+
 namespace sh::game
 {
     // Once per presented frame (kernel/gpu.cpp). The step follows the real frame
@@ -115,6 +117,36 @@ namespace sh::game
             windowStart = clock::time_point();
             return;
         }
+        // Levels load behind a 30 FPS movie, and play starts the moment it closes:
+        // go straight back to the step play last had. Measuring that took a second
+        // or so, and the game ran in fast forward until then.
+        static bool inMovie = false;
+        static float playStep = 0.0f, heldStep = 0.0f;   // 0: the target, like s_realStep
+        static clock::time_point heldSince;
+        bool movie = sh::MoviePlaying();
+        if (movie != inMovie)
+        {
+            inMovie = movie;
+            if (!movie && s_realStep != playStep)
+            {
+                s_realStep = playStep;
+                ApplyFrameRate();
+                sh::Log("Frame rate: movie closed, step now 1/%.0f s", playStep > 0.0f ? 1.0f / playStep : float(fps));
+            }
+            pendingCount = 0;
+            heldSince = windowStart = last = now;
+            windowFrames = 0;
+            return;
+        }
+        // Play's own step is one that held for 3 s outside movies (not the 1/30 of a
+        // short load between two movies).
+        if (movie || s_realStep != heldStep)
+        {
+            heldStep = s_realStep;
+            heldSince = now;
+        }
+        else if (now - heldSince > std::chrono::seconds(3))
+            playStep = heldStep;
         // A frame over 100 ms is a load or a hitch, not a frame rate: start again.
         bool stall = std::chrono::duration<double>(now - last).count() > 0.1;
         last = now;
