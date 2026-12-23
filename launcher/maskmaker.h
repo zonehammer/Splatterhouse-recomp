@@ -3,6 +3,9 @@
 // 3D, and saves it as a mask pack of its own (CUSTOMMASK01 ..), beside the DLC masks: the game
 // lists it on its mask screen, and the mask it was made from stays as it is.
 //
+// The same page paints Rick himself (General > Rick's look): his skin, jeans and shoes, saved in
+// <hdd>\rick (rickfile.h), which the game puts on him when it starts.
+//
 // maskfile.h reads and writes the models, maskpaint.h paints and draws them. What is needed to
 // go on with a mask later (its first colours and the paint) is kept in <hdd>\masks.
 #pragma once
@@ -10,6 +13,7 @@
 #include "blood_ui.h"
 #include "maskpaint.h"
 #include "pad.h"
+#include "rickfile.h"
 
 #include <commdlg.h>
 #include <wincodec.h>
@@ -35,6 +39,10 @@ namespace sh::maskmaker
         std::vector<HWND> hidden, rows;
         std::vector<Base> bases;
         int base = 0;
+        bool rick = false;                       // Rick's page, not the masks'
+        int group = 0;                           // the part of Rick the colour rows are for
+        fs::path hdd;                            // Rick's: where his paint goes
+        mask::Model model;
         mask::Easel easel;
         bool loaded = false, dirty = false;
         mask::Colour colour{ 170, 8, 8 };
@@ -56,7 +64,8 @@ namespace sh::maskmaker
         Data(Item(id))->value = v;
         InvalidateRect(Item(id), nullptr, FALSE);
     }
-    inline int Say(const std::wstring& text, UINT type) { return MessageBoxW(s.window, text.c_str(), L"Mask maker", type); }
+    inline int Say(const std::wstring& text, UINT type) { return MessageBoxW(s.window, text.c_str(), s.rick ? L"Rick's look" : L"Mask maker", type); }
+    inline mask::Look& LookNow() { return s.easel.looks[size_t(s.group)]; }
 
     // ---- The masks there are ----
     inline std::wstring NameOf(const fs::path& pack)
@@ -122,25 +131,25 @@ namespace sh::maskmaker
     inline fs::path NotesOf(int number) { return s.masks / (mask::PackFolder(number) + ".mask"); }
     inline bool SaveNotes(int number)
     {
-        const mask::Look& l = s.easel.look;
-        const mask::Picture& p = s.easel.Base();
+        const mask::Look& l = s.easel.looks[0];
+        const mask::Picture& p = s.easel.sheets[0].base;
         mask::Bytes out{ 'S', 'H', 'M', 'A', 'S', 'K', '1', 0, l.tint.r, l.tint.g, l.tint.b, uint8_t(l.strength), uint8_t(l.brightness),
                          uint8_t(p.w / 16), uint8_t(p.h / 16), 0 };
         out.insert(out.end(), p.rgba.begin(), p.rgba.end());
-        out.insert(out.end(), s.easel.paint.rgba.begin(), s.easel.paint.rgba.end());
+        out.insert(out.end(), s.easel.sheets[0].paint.rgba.begin(), s.easel.sheets[0].paint.rgba.end());
         return mask::WriteFile(NotesOf(number), out.data(), out.size());
     }
     inline void LoadNotes(int number)
     {
         const mask::Bytes b = mask::ReadFile(NotesOf(number));
-        const size_t n = s.easel.paint.rgba.size();
-        if (b.size() != 16 + n * 2 || std::memcmp(b.data(), "SHMASK1", 8) || b[13] * 16 != s.easel.paint.w || b[14] * 16 != s.easel.paint.h)
+        const size_t n = s.easel.sheets[0].paint.rgba.size();
+        if (b.size() != 16 + n * 2 || std::memcmp(b.data(), "SHMASK1", 8) || b[13] * 16 != s.easel.sheets[0].paint.w || b[14] * 16 != s.easel.sheets[0].paint.h)
             return;   // made elsewhere: go on from its colours as they are
-        mask::Picture first(s.easel.paint.w, s.easel.paint.h);
+        mask::Picture first(s.easel.sheets[0].paint.w, s.easel.sheets[0].paint.h);
         std::copy(b.begin() + 16, b.begin() + 16 + ptrdiff_t(n), first.rgba.begin());
-        std::copy(b.begin() + 16 + ptrdiff_t(n), b.end(), s.easel.paint.rgba.begin());
-        s.easel.look.tint = { b[8], b[9], b[10] };
-        s.easel.look.strength = std::min<int>(b[11], 100), s.easel.look.brightness = std::clamp<int>(b[12], 30, 200);
+        std::copy(b.begin() + 16 + ptrdiff_t(n), b.end(), s.easel.sheets[0].paint.rgba.begin());
+        s.easel.looks[0].tint = { b[8], b[9], b[10] };
+        s.easel.looks[0].strength = std::min<int>(b[11], 100), s.easel.looks[0].brightness = std::clamp<int>(b[12], 30, 200);
         s.easel.SetBase(std::move(first));
     }
 
@@ -153,15 +162,17 @@ namespace sh::maskmaker
     inline COLORREF Rgb(mask::Colour c) { return RGB(c.r, c.g, c.b); }
     inline void ShowState()
     {
-        Data(Item(kTint))->swatch = long(Rgb(s.easel.look.tint));
+        Data(Item(kTint))->swatch = long(Rgb(LookNow().tint));
         Data(Item(kPaint))->swatch = long(Rgb(s.colour));
-        SetValue(kStrength, s.easel.look.strength);
-        SetValue(kBright, s.easel.look.brightness);
+        SetValue(kStrength, LookNow().strength);
+        SetValue(kBright, LookNow().brightness);
         for (int id : { kTint, kPaint })
             InvalidateRect(Item(id), nullptr, FALSE);
         EnableWindow(Item(kUndo), s.easel.CanUndo());
         EnableWindow(Item(kSave), s.loaded);
-        ShowWindow(Item(kDelete), s.loaded && s.bases[size_t(s.base)].number ? SW_SHOW : SW_HIDE);
+        std::error_code ec;
+        const bool saved = s.rick ? fs::exists(rick::PaintFile(s.hdd), ec) : s.loaded && s.bases[size_t(s.base)].number;
+        ShowWindow(Item(kDelete), saved ? SW_SHOW : SW_HIDE);
     }
     inline void Changed()
     {
@@ -172,20 +183,23 @@ namespace sh::maskmaker
     }
     inline bool MayLeave()   // the mask on the page has changes that would go
     {
-        return !s.dirty || Say(L"This mask has changes you haven't saved.\n\nLeave it without saving?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
+        return !s.dirty || Say(std::wstring(s.rick ? L"Rick" : L"This mask") + L" has changes you haven't saved.\n\nLeave without saving?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
     }
     inline void LoadBase(int pick)
     {
         s.base = std::clamp(pick, 0, std::max(0, int(s.bases.size()) - 1));
         s.loaded = false, s.dirty = false;
         s.name.clear();
-        s.easel.look = {};
+        s.easel.looks[0] = {};
         if (!s.bases.empty())
         {
             const Base& b = s.bases[size_t(s.base)];
             std::string why;
             SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-            s.loaded = s.easel.Load(mask::ReadFile(b.model), why);
+            mask::Model next;
+            s.loaded = next.Load(mask::ReadFile(b.model), why);
+            if (s.loaded)
+                s.model = std::move(next), s.easel.Show(s.model);
             if (s.loaded && b.number)
             {
                 LoadNotes(b.number);
@@ -273,7 +287,7 @@ namespace sh::maskmaker
         ofn.lpstrFilter = L"Pictures (*.png, *.jpg, *.bmp, *.gif)\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp\0All files\0*.*\0";
         ofn.lpstrFile = file;
         ofn.nMaxFile = MAX_PATH;
-        ofn.lpstrTitle = L"A picture for your mask (a PNG with a see-through background works best)";
+        ofn.lpstrTitle = L"A picture to put on (a PNG with a see-through background works best)";
         ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
         if (!GetOpenFileNameW(&ofn))
             return false;
@@ -445,7 +459,7 @@ namespace sh::maskmaker
         std::string utf8(size_t(WideCharToMultiByte(CP_UTF8, 0, name.data(), int(name.size()), nullptr, 0, nullptr, nullptr)), '\0');
         WideCharToMultiByte(CP_UTF8, 0, name.data(), int(name.size()), utf8.data(), int(utf8.size()), nullptr, nullptr);
         std::string why;
-        const mask::Bytes model = s.easel.model.Repainted(s.easel.colours);
+        const mask::Bytes model = s.model.Repainted(s.easel.sheets[0].colours);
         const bool ok = mask::WritePack(s.content, number, utf8, std::u16string(name.begin(), name.end()), model, s.easel.Portrait(), why);
         Redraw();
         SetCursor(LoadCursorW(nullptr, IDC_ARROW));
@@ -489,8 +503,71 @@ namespace sh::maskmaker
         SetFocus(Item(kBase));
     }
 
+    // ---- Rick ----
+    inline void LoadRick()
+    {
+        SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        std::string why;
+        rick::Rick model;
+        s.loaded = model.LoadBody(mask::ReadFile(s.disc / "data" / "characters" / "rick_havok" / "xbox360" / "rick.nif"), why);
+        if (s.loaded)
+        {
+            s.easel.Show(std::move(model.parts), std::move(model.sheets));
+            rick::Paint saved;
+            if (saved.Load(rick::PaintFile(s.hdd)))
+            {
+                s.easel.looks = saved.looks;
+                for (size_t i = 0; i < s.easel.sheets.size(); i++)
+                    s.easel.sheets[i].paint = std::move(saved.paint[i]);
+                s.easel.Refresh();
+            }
+        }
+        SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+        ShowState();
+        Redraw();
+    }
+    inline void SaveRick()
+    {
+        if (!s.loaded)
+            return;
+        rick::Paint now;
+        now.looks = s.easel.looks;
+        for (size_t i = 0; i < now.paint.size(); i++)
+            now.paint[i] = s.easel.sheets[i].paint;
+        if (!now.Save(rick::PaintFile(s.hdd)))
+        {
+            Say(L"Rick's look couldn't be saved. Is the disk full?", MB_ICONWARNING);
+            return;
+        }
+        s.dirty = false;
+        ShowState();
+        Say(L"Rick's new look is saved.\n\nStart the game (or restart it) to see it. The first start after a change takes a moment longer.", MB_ICONINFORMATION);
+    }
+    inline void DeleteRick()
+    {
+        if (Say(L"Put Rick back as he was in the game?\n\nYour colours and paint for him are deleted.", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+            return;
+        std::error_code ec;
+        fs::remove(rick::PaintFile(s.hdd), ec);
+        if (ec)
+        {
+            Say(L"Rick's look couldn't be deleted. Is the game running?", MB_ICONWARNING);
+            return;
+        }
+        fs::remove_all(s.hdd / "rick" / "game", ec);   // the copies made for the game
+        s.easel.looks = {};
+        s.dirty = false;
+        LoadRick();
+        SetFocus(Item(kBase));
+    }
+
     // ---- The view ----
-    inline float Radius() { return 0.006f + 0.0014f * float(Value(kSize)); }   // of the brush, in the mask's size
+    // Of the brush, in the model's size. On Rick it's finer the closer you look.
+    inline float Radius()
+    {
+        const float size = 0.0014f * float(Value(kSize));
+        return s.rick ? (0.002f + size) / s.easel.camera.zoom : 0.006f + size;
+    }
     inline float PictureWide() { return Radius() * 5 * s.easel.camera.size * s.easel.camera.Scale(); }   // in drawn pixels
     inline void PaintView(HWND h, HDC dc)
     {
@@ -504,8 +581,10 @@ namespace sh::maskmaker
         if (!s.loaded)
         {
             ui::Text(c, ui::Face::Plain, 28, c.w / 2, c.h / 2 - K(20), c.w - K(20), ui::kBone,
-                     s.bases.empty() ? L"No masks to start from yet." : L"This mask can't be used.", TA_CENTER);
-            if (s.bases.empty())
+                     s.rick ? L"Rick's model isn't there." : s.bases.empty() ? L"No masks to start from yet." : L"This mask can't be used.", TA_CENTER);
+            if (s.rick)
+                ui::Text(c, ui::Face::Plain, 22, c.w / 2, c.h / 2 + K(20), c.w - K(20), ui::kAsh, L"Set the game up first.", TA_CENTER);
+            else if (s.bases.empty())
                 ui::Text(c, ui::Face::Plain, 22, c.w / 2, c.h / 2 + K(20), c.w - K(20), ui::kAsh, L"Set the game up first, or add masks with General > DLC.", TA_CENTER);
             BitBlt(dc, 0, 0, c.w, c.h, c.dc, 0, 0, SRCCOPY);
             return;
@@ -584,7 +663,7 @@ namespace sh::maskmaker
         if (cam.zoom <= 1)
             home = cam.centre;
         const mask::Vec at{ float(screen.x * s.more), float(screen.y * s.more), 0 }, before = cam.Unproject(at);
-        cam.zoom = std::clamp(cam.zoom * std::pow(1.2f, delta / 120.0f), 1.0f, 5.0f);
+        cam.zoom = std::clamp(cam.zoom * std::pow(1.2f, delta / 120.0f), 1.0f, s.rick ? 14.0f : 5.0f);
         const mask::Vec after = cam.Unproject(at);
         if (cam.zoom <= 1.001f)
             cam.zoom = 1, cam.centre = home;
@@ -597,7 +676,7 @@ namespace sh::maskmaker
         const POINT at{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
         auto colours = [&] {
             s.dirty = true;
-            s.easel.Refresh();
+            s.easel.RefreshPainted();
             Redraw();
         };
         switch (msg)
@@ -719,8 +798,8 @@ namespace sh::maskmaker
             Close();
     }
     // content: the game's DLC folder; disc: the extracted disc, or empty; masks: for our notes.
-    // closed: puts the launcher's own page back.
-    inline void Open(HWND window, const fs::path& content, const fs::path& disc, const fs::path& masks, std::function<void()> closed)
+    // rick: Rick's page instead, with his paint in `hdd`. closed: puts the launcher's own page back.
+    inline void Open(HWND window, const fs::path& content, const fs::path& disc, const fs::path& hdd, bool rick, std::function<void()> closed)
     {
         if (IsOpen())
             return;
@@ -738,13 +817,13 @@ namespace sh::maskmaker
             registered = true;
         }
         s = {};
-        s.window = window, s.content = content, s.disc = disc, s.masks = masks, s.closed = std::move(closed);
+        s.window = window, s.content = content, s.disc = disc, s.masks = hdd / L"masks", s.hdd = hdd, s.rick = rick, s.closed = std::move(closed);
         for (HWND h = GetWindow(window, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT))
             if (h != ui::s_help && (GetWindowLongW(h, GWL_STYLE) & WS_VISIBLE))
                 s.hidden.push_back(h);
         for (HWND h : s.hidden)
             ShowWindow(h, SW_HIDE);
-        ui::PaintSection(L"Mask maker");
+        ui::PaintSection(rick ? L"Rick's look" : L"Mask maker");
         s.view = CreateWindowExW(0, L"SplatterhouseMaskView", L"", WS_CHILD | WS_VISIBLE, K(20), K(318), K(668), K(640), window,
                                  reinterpret_cast<HMENU>(intptr_t(kView)), instance, nullptr);
         s.rows.push_back(s.view);
@@ -761,23 +840,34 @@ namespace sh::maskmaker
             d->lo = lo, d->hi = hi, d->value = v, d->suffix = L"%";
             return d;
         };
-        row(Kind::List, kBase, L"Start from", L"The mask to paint on: one you have, or one you made here. The game's own masks are never changed.")->changed = [] {
+        if (rick)
+        {
+            ui::RowData* part = row(Kind::List, kBase, L"Part to colour", L"Which part of Rick the three rows below are for. The brush paints on all of him.");
+            part->items = { L"Skin", L"Jeans", L"Shoes" };
+            part->changed = [] {
+                s.group = Value(kBase);
+                ShowState();
+            };
+        }
+        else
+            row(Kind::List, kBase, L"Start from", L"The mask to paint on: one you have, or one you made here. The game's own masks are never changed.")->changed = [] {
             const int pick = Value(kBase);
             if (pick != s.base && MayLeave())
                 LoadBase(pick);
             else
                 SetValue(kBase, s.base);
         };
-        row(Kind::Button, kTint, L"Mask colour", L"Dyes the whole mask. Its cracks and shadows stay.");
-        slider(kStrength, L"Colour strength", 0, 100, 0, L"How much of the mask colour is used. 0% is the mask's own colours.")->changed = [] {
-            s.easel.look.strength = Value(kStrength);
+        row(Kind::Button, kTint, rick ? L"Its colour" : L"Mask colour", rick ? L"Dyes the whole part. Its folds and shadows stay." : L"Dyes the whole mask. Its cracks and shadows stay.");
+        slider(kStrength, L"Colour strength", 0, 100, 0, L"How much of the colour is used. 0% is as it was in the game.")->changed = [] {
+            LookNow().strength = Value(kStrength);
             Changed();
         };
-        slider(kBright, L"Brightness", 30, 200, 100, L"Makes the whole mask darker or lighter.")->changed = [] {
-            s.easel.look.brightness = Value(kBright);
+        slider(kBright, L"Brightness", 30, 200, 100, rick ? L"Makes the whole part darker or lighter." : L"Makes the whole mask darker or lighter.")->changed = [] {
+            LookNow().brightness = Value(kBright);
             Changed();
         };
-        ui::RowData* tool = row(Kind::List, kTool, L"Tool", L"Drag on the mask to use it. Drag beside the mask, or with the right button, to turn it. The wheel zooms.");
+        ui::RowData* tool = row(Kind::List, kTool, L"Tool", rick ? L"Drag on Rick to use it. Drag beside him, or with the right button, to turn him. The wheel zooms."
+                                                                : L"Drag on the mask to use it. Drag beside the mask, or with the right button, to turn it. The wheel zooms.");
         tool->items = { L"Paint", L"Rub paint out", L"Put on a picture" };
         tool->changed = [] {
             if (Value(kTool) == kThrow && !s.picture && !ChoosePicture())
@@ -787,21 +877,29 @@ namespace sh::maskmaker
         row(Kind::Button, kPaint, L"Paint colour", L"The colour of the brush.");
         slider(kSize, L"Brush / picture size", 1, 100, 22, L"How big the brush is, or the picture you put on.")->changed = [] { Redraw(); };
         row(Kind::Check, kBoth, L"Both sides at once", L"What you paint on one half also goes on the other.");
-        row(Kind::Button, kPicture, L"Picture", L"A picture of yours to put on the mask. A PNG with a see-through background works best.")->button = L"Choose";
+        row(Kind::Button, kPicture, L"Picture", L"A picture of yours to put on: a tattoo, a logo. A PNG with a see-through background works best.")->button = L"Choose";
         row(Kind::Button, kUndo, L"Undo", L"Takes back the last stroke or picture (Ctrl+Z).")->button = L"Take back";
         s.rows.push_back(ui::Make(window, Kind::Foot, kBack, L"Back", 40, 980, 220, 62, L"Back to the launcher's options."));
         s.rows.push_back(ui::Make(window, Kind::Foot, kAgain, L"Start over", 290, 980, 260, 62, L"Takes off all the paint and the colour."));
-        s.rows.push_back(ui::Make(window, Kind::Foot, kDelete, L"Delete mask", 580, 980, 280, 62, L"Deletes this mask of yours, here and in the game."));
-        s.rows.push_back(ui::Make(window, Kind::Play, kSave, L"Save", 1440, 936, 450, 140, L"Gives the mask a name and puts it in the game, beside your other masks."));
+        s.rows.push_back(ui::Make(window, Kind::Foot, kDelete, rick ? L"Original Rick" : L"Delete mask", 580, 980, 280, 62,
+                                 rick ? L"Deletes your look for Rick: he is as the game has him again." : L"Deletes this mask of yours, here and in the game."));
+        s.rows.push_back(ui::Make(window, Kind::Play, kSave, L"Save", 1440, 936, 450, 140, 
+                                 rick ? L"Puts this look on Rick in the game." : L"Gives the mask a name and puts it in the game, beside your other masks."));
 
         s.padEnter = launcher_pad::s_host.tabEnter;
         launcher_pad::s_host.tabEnter = VK_RETURN;   // A opens the first row, too
-        ui::s_sectionHelp = L"Drag on the mask to paint it. Drag beside it, or with the right button, to turn it. The wheel zooms.";
+        ui::s_sectionHelp = rick ? L"Drag on Rick to paint. Drag beside him, or with the right button, to turn him. The wheel zooms."
+                                 : L"Drag on the mask to paint it. Drag beside it, or with the right button, to turn it. The wheel zooms.";
         ui::s_lit = nullptr;
         SetWindowTextW(ui::s_help, ui::s_sectionHelp.c_str());
-        FindBases();
-        ListBases();
-        LoadBase(0);
+        if (rick)
+            LoadRick();
+        else
+        {
+            FindBases();
+            ListBases();
+            LoadBase(0);
+        }
         InvalidateRect(window, nullptr, TRUE);
         SetFocus(Item(kTool));
     }
@@ -813,10 +911,10 @@ namespace sh::maskmaker
         switch (id)
         {
         case kTint:
-            if (PickColour(kTint, s.easel.look.tint))
+            if (PickColour(kTint, LookNow().tint))
             {
-                if (s.easel.look.strength < 10)
-                    s.easel.look.strength = 85;   // or nothing would be seen of it
+                if (LookNow().strength < 10)
+                    LookNow().strength = 85;   // or nothing would be seen of it
                 Changed();
             }
             return true;
@@ -839,13 +937,14 @@ namespace sh::maskmaker
             if (s.loaded)
             {
                 s.easel.Begin();
-                std::fill(s.easel.paint.rgba.begin(), s.easel.paint.rgba.end(), uint8_t(0));
-                s.easel.look.strength = 0, s.easel.look.brightness = 100;
+                s.easel.ClearPaint();
+                for (mask::Look& l : s.easel.looks)
+                    l.strength = 0, l.brightness = 100;
                 Changed();
             }
             return true;
-        case kDelete: Delete(); return true;
-        case kSave: Save(); return true;
+        case kDelete: s.rick ? DeleteRick() : Delete(); return true;
+        case kSave: s.rick ? SaveRick() : Save(); return true;
         case kBack:
         case IDCANCEL: Back(); return true;
         }

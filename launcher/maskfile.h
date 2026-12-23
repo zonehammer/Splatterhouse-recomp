@@ -284,7 +284,7 @@ namespace sh::mask
         std::vector<Vertex> verts;
         std::vector<uint16_t> tris;
         Picture skin;
-        bool paint = false;   // a piece of the mask itself
+        int sheet = -1;   // which paintable picture it wears, if one
     };
     class Model
     {
@@ -294,19 +294,10 @@ namespace sh::mask
 
         bool Load(Bytes data, std::string& error)
         {
-            if (IsPacked(data))
-            {
-                Bytes plain;
-                if (!Unpack(data, plain))
-                {
-                    error = "the file couldn't be unpacked";
-                    return false;
-                }
-                data = std::move(plain);
-            }
-            m_data = std::move(data);
+            if (!Read(std::move(data), error))
+                return false;
             error = "it isn't a mask model this version understands";
-            if (!Parse() || !Meshes())
+            if (!Meshes())
                 return false;
             error.clear();
             return true;
@@ -375,7 +366,7 @@ namespace sh::mask
             return out;
         }
 
-    private:
+    protected:   // rickfile.h reads the rest of Rick with these
         struct Block_ { uint16_t type; size_t at, size; };
         static constexpr size_t kFormat = 59;   // the pixel format: 4 + 1 + 4 + 4 + 1 + 4 + 1 + 4 channels of 10
         static constexpr const char* kPersistent = "NiPersistentSrcTextureRendererData";
@@ -384,6 +375,23 @@ namespace sh::mask
         std::vector<std::string> m_types, m_strings;
         std::vector<Block_> m_blocks;
         size_t m_typesAt = 0, m_indexAt = 0, m_texture = 0;
+
+        bool Read(Bytes data, std::string& error)
+        {
+            if (IsPacked(data))
+            {
+                Bytes plain;
+                if (!Unpack(data, plain))
+                {
+                    error = "the file couldn't be unpacked";
+                    return false;
+                }
+                data = std::move(plain);
+            }
+            m_data = std::move(data);
+            error = "it isn't a model this version understands";
+            return Parse();
+        }
 
         // Past the end reads as a number nothing accepts.
         uint32_t U32(size_t at) const
@@ -513,6 +521,36 @@ namespace sh::mask
             return DecodeDxt1(&m_data[b.at + data], b.size - data, int(w), int(h), persistent);
         }
 
+        // A mesh's triangles and corners. Its streams come after it: the triangles, then the corners.
+        // 72 bytes a corner: place in the picture, place, direction ...; 80 has a second place in a picture first.
+        bool Shape(uint32_t mesh, Part& part) const
+        {
+            for (uint32_t s = mesh + 1; s < m_blocks.size() && m_types[m_blocks[s].type] != "NiMesh"; s++)
+            {
+                if (m_types[m_blocks[s].type].rfind("NiDataStream", 0))
+                    continue;
+                const size_t at = m_blocks[s].at, end = at + m_blocks[s].size;
+                const uint32_t size = U32(at), regions = U32(at + 8), count = U32(at + 16), fields = U32(at + 20);
+                const size_t data = at + 24 + 4 * size_t(std::min(fields, 100u));
+                if (regions != 1 || count > 65535 || data + size > end)
+                    continue;
+                const uint32_t wide = fields == 7 ? 72 : fields == 8 ? 80 : 0;
+                if (fields == 1 && size == count * 2 && count >= 3 && part.tris.empty())
+                    for (uint32_t i = 0; i < count / 3 * 3; i++)
+                        part.tris.push_back(U16(data + 2 * i));
+                else if (wide && size == count * wide && part.verts.empty())
+                    for (uint32_t i = 0; i < count; i++)
+                    {
+                        const size_t v = data + wide * size_t(i), p = v + wide - 64;
+                        part.verts.push_back({ F32(v), F32(v + 4), F32(p), F32(p + 4), F32(p + 8), F32(p + 12), F32(p + 16), F32(p + 20) });
+                    }
+            }
+            for (uint16_t t : part.tris)
+                if (t >= part.verts.size())
+                    return false;
+            return !part.verts.empty() && !part.tris.empty();
+        }
+
         bool Meshes()
         {
             parts.clear();
@@ -529,37 +567,14 @@ namespace sh::mask
                 if (m_types[m_blocks[b].type] != "NiMesh" || !Colours(b, name, pixels))
                     continue;
                 Part part;
-                // Its streams come after it: the triangles, then the corners.
-                for (uint32_t s = b + 1; s < m_blocks.size() && m_types[m_blocks[s].type] != "NiMesh"; s++)
-                {
-                    if (m_types[m_blocks[s].type].rfind("NiDataStream", 0))
-                        continue;
-                    const size_t at = m_blocks[s].at, end = at + m_blocks[s].size;
-                    const uint32_t size = U32(at), regions = U32(at + 8), count = U32(at + 16), fields = U32(at + 20);
-                    const size_t data = at + 24 + 4 * size_t(std::min(fields, 100u));
-                    if (regions != 1 || count > 65535 || data + size > end)
-                        continue;
-                    if (fields == 1 && size == count * 2 && count >= 3 && part.tris.empty())
-                        for (uint32_t i = 0; i < count / 3 * 3; i++)
-                            part.tris.push_back(U16(data + 2 * i));
-                    else if (fields == 7 && size == count * 72 && part.verts.empty())
-                        for (uint32_t i = 0; i < count; i++)
-                        {
-                            const size_t v = data + 72 * size_t(i);
-                            part.verts.push_back({ F32(v), F32(v + 4), F32(v + 8), F32(v + 12), F32(v + 16), F32(v + 20), F32(v + 24), F32(v + 28) });
-                        }
-                }
-                if (part.verts.empty() || part.tris.empty())
+                if (!Shape(b, part))
                     continue;
-                for (uint16_t t : part.tris)
-                    if (t >= part.verts.size())
-                        return false;
                 part.skin = Decode(pixels);
                 if (!part.skin)
                     continue;   // the hair's strands and other see-through pieces
                 if (!body(name) && part.skin.w == part.skin.h && part.skin.w >= 128 && (!paintable || pixels == m_texture))
                 {
-                    part.paint = true;
+                    part.sheet = 0;
                     if (!paintable)
                         paintable = part.skin, m_texture = pixels;
                 }

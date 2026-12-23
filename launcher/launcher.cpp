@@ -125,7 +125,7 @@ namespace
         kScreenFilter, kFilterStrength, kFilterStrengthValue, kRememberWindow,
         kStatus, kPlay, kSaves, kClearShaders, kKeyboard,
         kVsync, kCheckUpdates, kReportBug, kUpdateText, kPrompts,
-        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kMaskMaker, kHelp, kTabFirst,   // the sections, in order
+        kMonitor, kPadTest, kAchievements, kWidescreen, kCameraSpeed, kCameraSpeedV, kCameraSpeedVValue, kHandheld, kAddDlc, kGodMode, kAdaptiveWatch, kMaskMaker, kRickLook, kHelp, kTabFirst,   // the sections, in order
         kMenuOpenSaves = 500, kMenuBackup, kMenuImportZip, kMenuImportFolder, kMenuClearShaders, kMenuFreeSpace,
         kKeyFirst = 300,                       // one combo per keybinds action
         kKeysOk = kKeyFirst + sh::keybinds::kActionCount, kKeysReset, kKeysCancel,
@@ -968,12 +968,12 @@ namespace
         MessageBoxW(s_window, text.c_str(), L"Splatterhouse Launcher - DLC", added.empty() ? MB_ICONWARNING : MB_ICONINFORMATION);
     }
 
-    void OpenMaskMaker()
+    void OpenMaskMaker(bool rick)
     {
-        sh::maskmaker::Open(s_window, DlcFolder(), s_gameDir, s_hddDir / L"masks", [] {
+        sh::maskmaker::Open(s_window, DlcFolder(), s_gameDir, s_hddDir, rick, [rick] {
             ShowSection(s_section);
             InvalidateRect(s_window, nullptr, TRUE);
-            SetFocus(Item(kMaskMaker));
+            SetFocus(Item(rick ? kRickLook : kMaskMaker));
         });
     }
 
@@ -1525,7 +1525,7 @@ namespace
         Button(kSaves, L"Saves", L"Manage", L"Open the saves folder, back your saves up, or import them from a backup, Xenia or another PC.");
         Button(kAddDlc, L"DLC", L"Add", L"Installs your own DLC (survival arenas and extra masks), or the PS3 version's mask from your own PS3 disc image.");
         Button(kMaskMaker, L"Mask maker", L"Open", L"Make masks of your own for Rick: recolour one you have, paint on it, put pictures on it.");
-        Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
+        Button(kRickLook, L"Rick's look", L"Open", L"Change Rick himself: the colour of his skin, jeans and shoes, or paint on him.");
 
         AddSection(L"Display", L"Window, resolution, field of view and camera.");
         FillMonitors(AddRow(Kind::List, kMonitor, L"Monitor", L"The screen the game opens on."), ini.GetString("monitor", ""));
@@ -1592,6 +1592,7 @@ namespace
         Check(kShaderPreload, L"Build shaders first", ini.Get("shader_preload", 0) != 0, L"Builds all cached shaders before the game starts. Slower to start, smoother to play.");
         // The same setting as F1 > Performance > Fast memory tracking.
         Check(kAdaptiveWatch, L"Fast memory tracking", ini.Get("adaptive_watch", 1) != 0, L"Turn off if textures or models glitch.");
+        Button(kClearShaders, L"Clean up", L"Choose", L"Free up disk space, or clear the shader cache.");
 
         AddSection(L"Controls", L"Controller, mouse and keyboard.");
         Check(kVibration, L"Vibration", ini.Get("vibration", 1) != 0, L"Controller rumble.");
@@ -1693,7 +1694,8 @@ namespace
                             L"Handheld preset", MB_OK | MB_ICONINFORMATION);
                 return 0;
             case kAddDlc: AddDlc(); return 0;
-            case kMaskMaker: OpenMaskMaker(); return 0;
+            case kMaskMaker: OpenMaskMaker(false); return 0;
+            case kRickLook: OpenMaskMaker(true); return 0;
             case kSaves:
                 switch (ButtonMenu(kSaves, { { kMenuOpenSaves, L"Open the saves folder" },
                                              { 0, nullptr },

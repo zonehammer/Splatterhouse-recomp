@@ -93,7 +93,7 @@ The sections are General, Display, Graphics, Performance, Controls and Cheats, i
 **Other**
 - **Shader cache**, **Don't wait for new shaders** and **Build all cached shaders before starting**.
 - **Achievement pop-ups** and **Back up saves at start**.
-- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **Clean up**: free up disk space, clear the shader cache; **DLC**: your own DLC and the PS3 mask; **Mask maker**: make masks of your own (launcher).
+- **Saves**: open the folder, back up saves and achievements, import from a backup or a folder (Xenia, another PC); **DLC**: your own DLC and the PS3 mask; **Mask maker**: make masks of your own; **Rick's look**: change Rick himself (launcher). **Performance > Clean up**: free up disk space, clear the shader cache.
 - Launcher: **Updates**, **Report a bug**, **Controller test** and **Achievements**.
 
 **F1 menu with a controller**: hold **Back + Start** (View + Menu) to open or close it. D-pad or left
@@ -160,6 +160,13 @@ The launcher's **General > Mask maker** makes masks of your own for Rick, before
 
 It repaints masks; their shape stays. A mask you make holds parts of the game's own model, so it is for your
 own copy only: don't share the files.
+
+### Rick's look
+
+**General > Rick's look** does the same for Rick himself: colour his skin, jeans and shoes (black, green, any
+colour you like), paint on him, or put a picture on him as a tattoo. **Save**, then start the game. It goes on
+his torn off arm, his wounds, his Berserker form and the neck under every mask too. **Original Rick** puts him
+back. The game's files aren't changed, and it costs no frame rate. Pre-recorded movies stay as they are.
 
 ## Building by hand
 

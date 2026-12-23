@@ -1,6 +1,8 @@
 // Painting on a mask in 3D (maskfile.h loads it): recolouring, a brush, pictures, and the
 // view of it. Drawn by the processor, no graphics API. Plain C++17, no platform code.
 //
+// rickfile.h and the Rick page use it too, for the whole of Rick: he wears several pictures (sheets).
+//
 // The paint is a layer of its own over the mask's colours, so either can change without the
 // other. The brush is a ball in the model's space: paint runs on over seams in the texture.
 // Pictures are thrown on from where you look, onto what you can see.
@@ -18,16 +20,23 @@ namespace sh::mask
         int brightness = 100;   // percent
     };
 
-    // The mask's colours with the look and the paint on them.
-    inline void Mix(const Picture& base, const Picture& paint, const Look& look, float white, Picture& out)
+    // The mask's colours with the look and the paint on them. weight: how much each pixel takes
+    // of the look, 0 to 255; empty is all of it. Only the pixels of `area` when that isn't empty.
+    struct Area { int x0 = 0, y0 = 0, x1 = 0, y1 = 0; };
+    inline void Mix(const Picture& base, const Picture& paint, const Bytes& weight, const Look& look, float white, Picture& out, Area area = {})
     {
         if (out.w != base.w || out.h != base.h)
-            out = Picture(base.w, base.h);
-        const float tint = look.strength / 100.0f, bright = look.brightness / 100.0f;
+            out = Picture(base.w, base.h), area = {};
+        if (area.x1 <= area.x0)
+            area = { 0, 0, base.w, base.h };
+        const float strength = look.strength / 100.0f, brightness = look.brightness / 100.0f;
         const float c[3] = { float(look.tint.r), float(look.tint.g), float(look.tint.b) };
-        for (size_t i = 0; i < base.rgba.size(); i += 4)
+        for (int y = area.y0; y < area.y1; y++)
+        for (int x = area.x0; x < area.x1; x++)
         {
+            const size_t i = (size_t(y) * base.w + x) * 4;
             const uint8_t *b = &base.rgba[i], *p = &paint.rgba[i];
+            const float takes = weight.empty() ? 1 : weight[i / 4] / 255.0f, tint = strength * takes, bright = 1 + (brightness - 1) * takes;
             const float light = std::min(1.25f, (b[0] * 0.30f + b[1] * 0.59f + b[2] * 0.11f) / white);
             const float a = p[3] / 255.0f, worn = 0.35f + 0.65f * light;   // paint keeps the mask's cracks and shadows
             for (int k = 0; k < 3; k++)
@@ -88,25 +97,41 @@ namespace sh::mask
         }
     };
 
+    // A picture the model wears, and what is painted on it.
+    struct Sheet
+    {
+        Picture base, paint, colours;   // as it came; the layer; what it looks like now
+        Bytes weight;                   // where the look goes (Mix)
+        float white = 255;
+        int look = 0;                   // which of the easel's looks it takes
+    };
+
     class Easel
     {
     public:
-        Model model;
-        Look look;
-        Picture paint, colours;   // the layer; what the mask looks like now
+        std::vector<Part> parts;
+        std::vector<Sheet> sheets;
+        std::array<Look, 3> looks;
         Camera camera;
 
-        bool Load(Bytes data, std::string& error)
+        // A mask, with its one picture.
+        void Show(const Model& model)
         {
-            Model next;
-            if (!next.Load(std::move(data), error))
-                return false;
-            model = std::move(next);
-            base = model.paintable;
-            paint = Picture(base.w, base.h);
+            Sheet s;
+            s.base = model.paintable, s.white = White(s.base);
+            std::vector<Sheet> all;
+            all.push_back(std::move(s));
+            Show(model.parts, std::move(all));
+        }
+        void Show(std::vector<Part> newParts, std::vector<Sheet> newSheets)
+        {
+            parts = std::move(newParts), sheets = std::move(newSheets);
+            for (Sheet& s : sheets)
+                s.paint = Picture(s.base.w, s.base.h);
             m_undo.clear();
+            m_dirty.assign(sheets.size(), {});
             Vec lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };
-            for (const Part& p : model.parts)
+            for (const Part& p : parts)
                 for (const Vertex& v : p.verts)
                 {
                     lo = { std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z) };
@@ -117,23 +142,40 @@ namespace sh::mask
             m_middle = camera.centre.y;
             Spread();
             Refresh();
-            return true;
         }
         // The mask's colours as they were, when the model holds an already repainted mask.
         void SetBase(Picture p)
         {
-            if (p.w == base.w && p.h == base.h)
-                base = std::move(p);
+            if (p.w == sheets[0].base.w && p.h == sheets[0].base.h)
+                sheets[0].base = std::move(p), sheets[0].white = White(sheets[0].base);
             Refresh();
         }
-        const Picture& Base() const { return base; }
-        void Refresh() { Mix(base, paint, look, White(base), colours); }
+        void Refresh()
+        {
+            for (Sheet& s : sheets)
+                Mix(s.base, s.paint, s.weight, looks[size_t(s.look)], s.white, s.colours);
+            m_dirty.assign(sheets.size(), {});
+        }
+        void RefreshPainted()   // only what was painted on since
+        {
+            for (size_t i = 0; i < sheets.size(); i++)
+                if (m_dirty[i].x1 > m_dirty[i].x0)
+                {
+                    Sheet& s = sheets[i];
+                    Mix(s.base, s.paint, s.weight, looks[size_t(s.look)], s.white, s.colours, m_dirty[i]);
+                    m_dirty[i] = {};
+                }
+        }
 
         // ---- Undo: the paint before each stroke ----
         void Begin()
         {
-            m_undo.push_back(paint.rgba);
-            if (m_undo.size() > 24)
+            std::vector<Bytes> now;
+            size_t size = 1;
+            for (const Sheet& s : sheets)
+                now.push_back(s.paint.rgba), size += s.paint.rgba.size();
+            m_undo.push_back(std::move(now));
+            if (m_undo.size() > std::clamp<size_t>((size_t(120) << 20) / size, 4, 24))
                 m_undo.erase(m_undo.begin());
         }
         bool CanUndo() const { return !m_undo.empty(); }
@@ -141,9 +183,15 @@ namespace sh::mask
         {
             if (m_undo.empty())
                 return;
-            paint.rgba = std::move(m_undo.back());
+            for (size_t i = 0; i < sheets.size(); i++)
+                sheets[i].paint.rgba = std::move(m_undo.back()[i]);
             m_undo.pop_back();
             Refresh();
+        }
+        void ClearPaint()
+        {
+            for (Sheet& s : sheets)
+                std::fill(s.paint.rgba.begin(), s.paint.rgba.end(), uint8_t(0));
         }
 
         // ---- The view ----
@@ -156,9 +204,9 @@ namespace sh::mask
             std::fill(out.rgba.begin(), out.rgba.end(), uint8_t(0));
             m_depth.assign(size_t(w) * h, -1e9f);
             m_drawn = camera;
-            for (const Part& p : model.parts)
+            for (const Part& p : parts)
             {
-                const Picture& skin = p.paint ? colours : p.skin;
+                const Picture& skin = p.sheet >= 0 ? sheets[size_t(p.sheet)].colours : p.skin;
                 std::vector<Vec> at(p.verts.size()), n(p.verts.size());
                 for (size_t i = 0; i < at.size(); i++)
                 {
@@ -225,13 +273,19 @@ namespace sh::mask
             for (int side = 0; side < (both ? 2 : 1); side++)
             {
                 const float y = side ? m_middle * 2 - at.y : at.y, ey = side ? -eye.y : eye.y;
-                for (const Spot& s : m_spots)
+                for (const Run& run : m_runs)
                 {
-                    const float dx = s.at.x - at.x, dy = s.at.y - y, dz = s.at.z - at.z, d2 = dx * dx + dy * dy + dz * dz;
-                    if (d2 >= r * r || Dot(s.n, { eye.x, ey, eye.z }) < -0.25f)   // not through to the other side
+                    if (at.x + r < run.lo.x || at.x - r > run.hi.x || y + r < run.lo.y || y - r > run.hi.y || at.z + r < run.lo.z || at.z - r > run.hi.z)
                         continue;
-                    const float d = std::sqrt(d2);
-                    Lay(s.texel, c, d < hard ? 1 : (r - d) / (r - hard), rub);
+                    for (size_t i = run.first; i < run.last; i++)
+                    {
+                        const Spot& s = m_spots[i];
+                        const float dx = s.at.x - at.x, dy = s.at.y - y, dz = s.at.z - at.z, d2 = dx * dx + dy * dy + dz * dz;
+                        if (d2 >= r * r || Dot(s.n, { eye.x, ey, eye.z }) < -0.25f)   // not through to the other side
+                            continue;
+                        const float d = std::sqrt(d2);
+                        Lay(run.sheet, s.texel, c, d < hard ? 1 : (r - d) / (r - hard), rub);
+                    }
                 }
             }
         }
@@ -255,8 +309,10 @@ namespace sh::mask
             const float k = pic.w / std::max(1.0f, wide), slack = camera.size * 0.012f;
             const Vec eye = Eye();
             for (int side = 0; side < (both ? 2 : 1); side++)
-                for (const Spot& s : m_spots)
+                for (const Run& run : m_runs)
+                for (size_t i = run.first; i < run.last; i++)
                 {
+                    const Spot& s = m_spots[i];
                     const Vec at = side ? Vec{ s.at.x, m_middle * 2 - s.at.y, s.at.z } : s.at, n = side ? Vec{ s.n.x, -s.n.y, s.n.z } : s.n;
                     if (Dot(n, eye) < 0.05f)
                         continue;
@@ -268,7 +324,7 @@ namespace sh::mask
                     if (ix < 0 || iy < 0 || ix >= m_drawn.w || iy >= m_drawn.h || p.z < m_depth[size_t(iy) * m_drawn.w + ix] - slack * (side ? 3 : 1))
                         continue;   // behind something
                     const uint8_t* c = pic.At(int(u), int(v));
-                    Lay(s.texel, { c[0], c[1], c[2] }, c[3] / 255.0f, false);
+                    Lay(run.sheet, s.texel, { c[0], c[1], c[2] }, c[3] / 255.0f, false);
                 }
         }
 
@@ -305,9 +361,11 @@ namespace sh::mask
 
     private:
         struct Spot { uint32_t texel; Vec at, n; };   // where a texel is on the mask
-        Picture base;
+        struct Run { size_t first, last, sheet; Vec lo, hi; };   // of spots, and the box they are in
         std::vector<Spot> m_spots;
-        std::vector<Bytes> m_undo;
+        std::vector<Run> m_runs;
+        std::vector<Area> m_dirty;   // of each sheet
+        std::vector<std::vector<Bytes>> m_undo;
         std::vector<float> m_depth;
         Camera m_drawn;   // of the last picture drawn: m_depth is its
         float m_middle = 0;
@@ -327,8 +385,12 @@ namespace sh::mask
             for (int i = 0; i < 3; i++)
                 to[i] = (a[i] * (1 - fx) + b[i] * fx) * (1 - fy) + (c[i] * (1 - fx) + d[i] * fx) * fy;
         }
-        void Lay(uint32_t texel, Colour c, float a, bool rub)
+        void Lay(size_t sheet, uint32_t texel, Colour c, float a, bool rub)
         {
+            Picture& paint = sheets[sheet].paint;
+            const int x = int(texel % uint32_t(paint.w)), y = int(texel / uint32_t(paint.w));
+            Area& d = m_dirty[sheet];
+            d = d.x1 > d.x0 ? Area{ std::min(d.x0, x), std::min(d.y0, y), std::max(d.x1, x + 1), std::max(d.y1, y + 1) } : Area{ x, y, x + 1, y + 1 };
             uint8_t* p = &paint.rgba[size_t(texel) * 4];
             if (rub)
             {
@@ -346,11 +408,30 @@ namespace sh::mask
         void Spread()
         {
             m_spots.clear();
-            const int w = base.w, h = base.h;
+            m_runs.clear();
+            for (size_t sheet = 0; sheet < sheets.size(); sheet++)
+            {
+                const size_t first = m_spots.size();
+                Spread(int(sheet), sheets[sheet].base.w, sheets[sheet].base.h);
+                for (size_t i = first; i < m_spots.size(); i += 512)
+                {
+                    Run run{ i, std::min(i + 512, m_spots.size()), sheet, m_spots[i].at, m_spots[i].at };
+                    for (size_t k = i; k < run.last; k++)
+                    {
+                        const Vec& v = m_spots[k].at;
+                        run.lo = { std::min(run.lo.x, v.x), std::min(run.lo.y, v.y), std::min(run.lo.z, v.z) };
+                        run.hi = { std::max(run.hi.x, v.x), std::max(run.hi.y, v.y), std::max(run.hi.z, v.z) };
+                    }
+                    m_runs.push_back(run);
+                }
+            }
+        }
+        void Spread(int sheet, int w, int h)
+        {
             std::vector<uint8_t> have(size_t(w) * h);
             for (int pass = 0; pass < 2; pass++)
-                for (const Part& p : model.parts)
-                    for (size_t t = 0; p.paint && t + 2 < p.tris.size(); t += 3)
+                for (const Part& p : parts)
+                    for (size_t t = 0; p.sheet == sheet && t + 2 < p.tris.size(); t += 3)
                     {
                         const Vertex &a = p.verts[p.tris[t]], &b = p.verts[p.tris[t + 1]], &c = p.verts[p.tris[t + 2]];
                         const float ax = a.u * w, ay = a.v * h, bx = b.u * w, by = b.v * h, cx = c.u * w, cy = c.v * h;
