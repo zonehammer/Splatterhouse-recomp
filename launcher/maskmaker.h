@@ -396,6 +396,23 @@ namespace sh::maskmaker
     }
 
     // ---- Saving and deleting ----
+    // How many downloads the game has listed once it has read every pack: one for each
+    // mask and arena in their info.xml, and one for its own Xbox 360 mask. It opens no
+    // further pack once it has 15 (sub_8291C5E8), so the last ones would be missing.
+    inline int DownloadsListed()
+    {
+        int listed = 1;
+        std::error_code ec;
+        for (fs::directory_iterator it(s.content, ec), end; !ec && it != end; it.increment(ec))
+        {
+            const mask::Bytes b = mask::ReadFile(it->path() / "info.xml");
+            const std::string text(b.begin(), b.end());
+            for (const char* entry : { "<TexturePack ", "<Level " })
+                for (size_t at = 0; (at = text.find(entry, at)) != std::string::npos; at++)
+                    listed++;
+        }
+        return listed;
+    }
     inline void Save()
     {
         if (!s.loaded)
@@ -413,6 +430,12 @@ namespace sh::maskmaker
         if (!how)
             return;
         const bool fresh = !number || how == kNameNew;
+        if (fresh && DownloadsListed() >= 15)
+        {
+            Say(L"The game has no room for another mask: it loads 14 downloads at most, and each mask and each arena is one."
+                L"\n\nDelete one of your masks first, or save over it.", MB_ICONWARNING);
+            return;
+        }
         if (fresh && !(number = unused()))
         {
             Say(L"There are already 99 masks of your own. Delete one first.", MB_ICONWARNING);
